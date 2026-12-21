@@ -6671,6 +6671,21 @@ void inventoryGamepadHostJson(std::string* out)
         first = false;
     }
     out->append("}},\n");
+
+    // Barter screen contents (barterProcessUI): the two offer tables and the barterer's inventory,
+    // pid -> quantity, so harness scripts can check how many items a move put on a table.
+    if (GameMode::isInGameMode(GameMode::kBarter) && gPlayerTableObj != nullptr && gBartererTableObj != nullptr
+        && _target_stack[0] != nullptr) {
+        out->append("  \"barter\": {\"your_offer\": ");
+        gamepadJsonPidMap(out, &(gPlayerTableObj->data.inventory));
+        out->append(", \"their_offer\": ");
+        gamepadJsonPidMap(out, &(gBartererTableObj->data.inventory));
+        out->append(", \"theirs\": ");
+        gamepadJsonPidMap(out, &(_target_stack[0]->data.inventory));
+        out->append("},\n");
+    } else {
+        out->append("  \"barter\": null,\n");
+    }
 }
 
 static void _draw_amount(int value, int inventoryWindowType)
