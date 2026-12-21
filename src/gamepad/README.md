@@ -203,11 +203,15 @@ player's attacks.
   combat or in exploration: there `combatAttackThis` starts combat (`_combat` with the player as
   attacker) and the player's first turn makes the attack; aimed sets `gGamepadOpeningAim`, so that
   opening attack opens the body-part screen. The perform returns when that combat is over.
-  `FGP_CMD_ATTACK_TILE` is refused (0).
+  `FGP_CMD_ATTACK_TILE` is refused (0). Since the library change of 2026-12-21 (owner feedback:
+  RT kept attacking doors) the library sends `FGP_CMD_ATTACK` only in combat and only on a living
+  critter; out of combat RT is `use_active_item` again. The adapter still accepts the exploration
+  and door cases (the crosshair click's rules).
 - `query_int "combat.can_end"`, `"combat.tile_attack_legal"` (always 0: `_combat_attack` and
   `_combat_check_bad_shot` need a defender object, the crosshair click picks only a critter or a
   door, a thrown grenade goes at a critter), `"player.attack_ready"` (`interfaceGetCurrentHitMode`
-  succeeds: the active hand is in an attack mode, not reload, not a tool or drug);
+  succeeds: the active hand is in an attack mode, not reload, not a tool or drug; the library no
+  longer asks it);
   `query_handle "combat.last_target"`.
 - Critters in combat carry `FGP_OF_IN_LOS` when the shot is not blocked
   (`_combat_is_shot_blocked`). `query_target`: hit chance -1 when `_combat_to_hit` refuses;

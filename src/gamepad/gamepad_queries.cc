@@ -528,7 +528,8 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         return 1;
     }
     // X01: the active hand attacks now (a weapon or unarmed in an attack mode, not reloading and
-    // not a tool or drug): RT in exploration attacks the focus instead of pressing the item button.
+    // not a tool or drug). The library no longer asks it: since 2026-12-21 RT in exploration is
+    // always the item button (owner feedback: RT kept attacking doors).
     if (strcmp(name, "player.attack_ready") == 0) {
         HitMode hitMode;
         bool aiming;
