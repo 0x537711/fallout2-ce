@@ -45,6 +45,9 @@ bool gamepadAdapterFilterMouse(int* x, int* y, int* buttons, int* wheelX, int* w
 // Pointer placement (hook 10): the placed hotspot while the pad owns the pointer.
 bool gamepadAdapterPointerPosition(int* x, int* y);
 void gamepadAdapterRenderOverlay(SDL_Renderer* renderer);
+// The engine is about to destroy its renderer (svga.cc destroyRenderer: window size change,
+// render device reset, exit). The overlay's textures belong to it and are released now.
+void gamepadAdapterRendererDestroying();
 void gamepadAdapterSafePoint(int phase);
 void gamepadAdapterMapChanged();
 void gamepadAdapterScreenEnter(const char* tag);
@@ -74,6 +77,7 @@ inline void gamepadAdapterTextField(int, int, int, int) {}
 inline bool gamepadAdapterFilterMouse(int*, int*, int*, int*, int*) { return false; }
 inline bool gamepadAdapterPointerPosition(int*, int*) { return false; }
 inline void gamepadAdapterRenderOverlay(SDL_Renderer*) {}
+inline void gamepadAdapterRendererDestroying() {}
 inline void gamepadAdapterSafePoint(int) {}
 inline void gamepadAdapterMapChanged() {}
 inline void gamepadAdapterScreenEnter(const char*) {}

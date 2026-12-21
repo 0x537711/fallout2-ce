@@ -134,6 +134,10 @@ void gamepadRequestExit(void* u, int32_t code);
 void gamepadSetUserDir(const char* dir);
 // Overlay hook: writes pending captures. Called with the frame fully drawn, before present.
 void gamepadFulfilCaptures(SDL_Renderer* renderer);
+// Host action window_cycle: the next window mode of fullscreen (desktop), windowed at 1:1
+// (the logical screen size), fullscreen, windowed at 2:1, ... Each change resizes the window,
+// so the engine recreates its renderer (svga.cc handleWindowSizeChanged).
+void gamepadHarnessWindowCycle();
 // After fgp_tick: performs a requested exit (outside any library call).
 void gamepadHandlePendingExit();
 

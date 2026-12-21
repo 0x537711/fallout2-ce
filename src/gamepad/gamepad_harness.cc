@@ -357,6 +357,26 @@ void gamepadRequestExit(void*, int32_t code)
     gExitRequestedAt = SDL_GetTicks();
 }
 
+void gamepadHarnessWindowCycle()
+{
+    static int step = 0;
+    if (gSdlWindow == nullptr) {
+        return;
+    }
+    const int mode = step++ % 4;
+    if (mode == 0 || mode == 2) {
+        SDL_SetWindowFullscreen(gSdlWindow, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    } else {
+        const int scale = mode == 1 ? 1 : 2;
+        SDL_SetWindowFullscreen(gSdlWindow, 0);
+        SDL_SetWindowSize(gSdlWindow, screenGetWidth() * scale, screenGetHeight() * scale);
+    }
+    int w = 0;
+    int h = 0;
+    SDL_GetWindowSize(gSdlWindow, &w, &h);
+    debugPrint("[fgp] window_cycle %d: %s, window %dx%d\n", mode, (mode % 2) == 0 ? "fullscreen" : "windowed", w, h);
+}
+
 void gamepadHandlePendingExit()
 {
     if (!gExitRequested) {

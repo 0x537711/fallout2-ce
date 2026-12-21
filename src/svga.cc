@@ -587,6 +587,7 @@ static void destroyRenderer()
     }
 
     if (gSdlRenderer != nullptr) {
+        gamepadAdapterRendererDestroying();
         SDL_DestroyRenderer(gSdlRenderer);
         gSdlRenderer = nullptr;
     }

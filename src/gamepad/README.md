@@ -43,7 +43,12 @@ cmake --build build -j$(nproc)
 | 9 | `mouse.cc` `_mouse_info()` before `_mouse_simulate_input` | `gamepadAdapterFilterMouse` |
 | 10 | `mouse.cc` `mouseSampleCursorDrawPosition()` | `gamepadAdapterPointerPosition` |
 | 11 | `svga.cc` `renderFrame()` before `SDL_RenderPresent` | `gamepadAdapterRenderOverlay` (overlay + PNG captures) |
+| 11a | `svga.cc` `destroyRenderer()` before `SDL_DestroyRenderer` | `gamepadAdapterRendererDestroying` → `fgp_sdl2_render_reset` (the overlay's textures die with the renderer; window size changes and device resets rebuild it, often at the same address) |
 | 12-14 | `main.cc` game loop, `combat.cc` `_combat_input()`, `worldmap.cc` `wmWorldMapFunc()` | `gamepadAdapterSafePoint(kGamepadPhase*)` |
+
+Harness-only host action `window_cycle` (`gamepadHarnessWindowCycle`): steps the window through
+fullscreen (desktop), windowed 1:1, fullscreen, windowed 2:1, ...; each step is a window size change,
+so the renderer is rebuilt (library script `fo2/overlay-window-toggle.fgps`).
 
 Files: `gamepad_adapter.cc` (lifecycle, hooks), `gamepad_queries.cc` (host state, keys, hotkey
 actions, named queries), `gamepad_harness.cc` (log, files, capture, host JSON, exit),

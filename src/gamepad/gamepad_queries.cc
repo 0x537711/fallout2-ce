@@ -174,6 +174,9 @@ namespace {
         // cursor, an item used on something the use cursor), and dropping the use cursor.
         { "use_active_item", 0 },
         { "cancel_use", 0 },
+        // Harness only: cycle the window through the owner's fullscreen / 1:1 / fullscreen toggles
+        // (gamepadHarnessWindowCycle), each of which recreates the SDL renderer.
+        { "window_cycle", 0 },
     };
 
     constexpr int kActionCount = static_cast<int>(sizeof(kActions) / sizeof(kActions[0]));
@@ -442,6 +445,10 @@ int gamepadPerform(void*, const fgp_command* cmd)
         if (strcmp(kActions[cmd->arg].name, "use_active_item") == 0) {
             // The interface bar's item button (interface.cc), run at the safe point.
             _intface_use_item();
+            return 1;
+        }
+        if (strcmp(kActions[cmd->arg].name, "window_cycle") == 0) {
+            gamepadHarnessWindowCycle();
             return 1;
         }
         if (strcmp(kActions[cmd->arg].name, "cancel_use") == 0) {

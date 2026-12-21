@@ -326,6 +326,15 @@ void gamepadAdapterRenderOverlay(SDL_Renderer* renderer)
     gamepadFulfilCaptures(renderer);
 }
 
+void gamepadAdapterRendererDestroying()
+{
+    // The new renderer may get the old one's address, so the library cannot notice the change
+    // by itself; without this its cached textures would be dead from then on.
+    if (gCtx != nullptr) {
+        fgp_sdl2_render_reset(gCtx);
+    }
+}
+
 void gamepadAdapterSafePoint(int phase)
 {
     if (gCtx != nullptr) {
