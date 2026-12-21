@@ -78,6 +78,8 @@ bool inventoryGamepadDescribeItem(int keyCode, std::string* out, bool* scripted)
 // V01: inventory cursor (inv.cursor) and the click menu's highlighted icon (actmenu.*).
 int inventoryGamepadCursor();
 int inventoryGamepadActionMenu(int* x, int* y, int* width, int* height);
+int inventoryGamepadActionMenuIndex();
+int inventoryGamepadMenuIndex(int keyCode, int menuItem);
 // Host JSON block "inv" (player items, hands, armour, bags, the ground under the player).
 void inventoryGamepadHostJson(std::string* out);
 void inventoryDisplayStats();

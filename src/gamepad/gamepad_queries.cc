@@ -599,6 +599,27 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
             : 0;
         return 1;
     }
+    if (strncmp(name, "inv.menu.", 9) == 0) {
+        // Item wheel: the icon index of a verb in the click menu the inventory opens on the item
+        // behind slot key code `arg` (inventoryGamepadMenuIndex: the list
+        // inventoryWindowOpenContextMenu builds), -1 when that menu has no such verb.
+        static const struct {
+            const char* name;
+            int item;
+        } kVerbs[] = {
+            { "look", GAME_MOUSE_ACTION_MENU_ITEM_LOOK },
+            { "use", GAME_MOUSE_ACTION_MENU_ITEM_USE },
+            { "unload", GAME_MOUSE_ACTION_MENU_ITEM_UNLOAD },
+            { "drop", GAME_MOUSE_ACTION_MENU_ITEM_DROP },
+        };
+        for (const auto& verb : kVerbs) {
+            if (strcmp(name + 9, verb.name) == 0) {
+                *out = inventoryGamepadMenuIndex(arg, verb.item);
+                return 1;
+            }
+        }
+        return 0;
+    }
     if (strcmp(name, "inv.cursor") == 0) {
         // V01: 0 hand (drag), 1 arrow (look / click menu), others while a menu is up.
         *out = inventoryGamepadCursor();
@@ -631,6 +652,10 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
             *out = count > 0 ? w : -1;
         } else if (strcmp(field, "h") == 0) {
             *out = count > 0 ? h : -1;
+        } else if (strcmp(field, "index") == 0) {
+            // The highlighted icon's index (the item wheel steps the held pointer until it is
+            // the verb's), -1 when no menu is open.
+            *out = count > 0 ? inventoryGamepadActionMenuIndex() : -1;
         } else {
             return 0;
         }

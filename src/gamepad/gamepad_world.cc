@@ -955,7 +955,7 @@ namespace {
     }
 
     // Wheel slot art by name (the library's data icons, query icon.<name>): the action menu's
-    // icons for the object verbs, the interface bar's buttons and the Pip-Boy alarm clock for the
+    // icons for the object and item verbs, the interface bar's buttons and the Pip-Boy alarm clock for the
     // shortcuts. ActionMove (msef003.frm, the engine's move cursor) stands for Approach.
     const struct {
         const char* name;
@@ -975,6 +975,10 @@ namespace {
         { "automap", InterfaceFrameId::AutomapButtonUp },
         { "rest", InterfaceFrameId::PipBoySleepAlarmOut },
         { "character", InterfaceFrameId::CharacterButtonUp },
+        // The item wheel's Drop and Unload: the icons the inventory's click menu shows for them
+        // (game_mouse.cc kGameMouseActionMenuItemFrmIds, normal frame).
+        { "drop", InterfaceFrameId::Drop },
+        { "unload", InterfaceFrameId::Unload },
     };
 
     bool knownIcon(int icon)

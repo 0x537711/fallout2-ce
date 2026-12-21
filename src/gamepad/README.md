@@ -148,7 +148,8 @@ the entry's menu art (`InterfaceFrameId`, normal frame); `fetch_icon` returns it
 screen's current palette (index 0 transparent). `query_int("icon.<name>")` answers the
 library's data icons (`data/wheels/*.json` `game:<name>`) with an `InterfaceFrameId` that
 `fetch_icon` also serves (`kNamedIcons` in `gamepad_world.cc`: menu icons for the verbs, `msef003`
-for approach, the INV/CHA/PIP/MAP buttons, the Skill icon for skilldex, `alarmout` for rest).
+for approach, the INV/CHA/PIP/MAP buttons, the Skill icon for skilldex, `alarmout` for rest,
+`drop` and `unload` for the inventory's item wheel).
 Host JSON `perk_owed` is `characterEditorGetPerkOwed()`. `query_handle("player")` is the dude's handle (the
 wheel with no focus). Host JSON `last_act.arg` is the picked verb.
 
@@ -243,6 +244,19 @@ description hook is registered (`scriptHooksAnyRegistered`), i.e. when the real 
 something else (a script that overrides writes its text to the message window with `display_msg`
 and the panel keeps only the name and weight). The panel draws at most 17 lines; the box shows
 all of them.
+
+The library's inventory item wheel (hold A) asks `query_int "inv.menu.look|use|unload|drop"` with
+a slot key code: the index of that verb in the menu the engine's own press-and-hold click would open
+on that slot, or -1 when that menu has no such verb (`inventoryGamepadMenuIndex`, `inventory.cc`).
+The menu is chosen by `inventoryContextMenuItems`, split unchanged out of
+`inventoryWindowOpenContextMenu` so both read the same `_act_*` table (weapon that can be unloaded:
+Look / Unload / Drop; usable: Look / Use / Drop; else Look / Drop; Cancel last). Only the plain
+inventory window (`INVENTORY_WINDOW_TYPE_NORMAL`) answers. The library then presses and holds on the
+slot with the arrow cursor, as the mouse does, and moves the held pointer until
+`query_int "actmenu.index"` (`gameMouseGamepadActionMenuIndex`: the highlighted icon of the open
+menu, -1 when none is open) is that index, and lets go: the engine runs the verb itself (Drop of a
+stack asks `inventoryQuantitySelect`). Host JSON `inv.ac` is the dude's Armor Class
+(`critterGetStat(gDude, STAT_ARMOR_CLASS)`), for the harness.
 
 Host JSON `inv.examined` (the strings the last `inventoryExamineItem` gave the panel, recorded in
 `inventoryRenderItemDescription`) and `inv.examine_count`, for the harness comparison

@@ -2129,6 +2129,15 @@ int gameMouseGamepadActionMenuHighlight(int* x, int* y, int* width, int* height)
     return gGameMouseActionMenuItemsLength;
 }
 
+// Gamepad: the action menu's highlighted entry index, -1 when no menu is drawn.
+int gameMouseGamepadActionMenuIndex()
+{
+    if (_gmouse_3d_menu_actions_start == nullptr || gGameMouseActionMenuItemsLength <= 0) {
+        return -1;
+    }
+    return gGameMouseActionMenuHighlightedItemIndex;
+}
+
 int gameMouseHighlightActionMenuItemAtIndex(int menuItemIndex)
 {
     if (menuItemIndex < 0 || menuItemIndex >= gGameMouseActionMenuItemsLength) {

@@ -377,6 +377,7 @@ static bool inventoryFormatItemWeight(Object* item, char* out, size_t size);
 static void gamepadRecordExamineLine(const char* string);
 static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType);
 static void inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
+static void inventoryContextMenuItems(int keyCode, int inventoryWindowType, Object* item, Object** itemSlot, Object* owner, bool isPartyMemberLootInventory, const GameMouseActionMenuItem** outItems, int* outLength);
 static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
 static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, bool offerButton = false);
 static std::pair<int, int> barterComputeTablesWeight(Object* dude, Object* npc);
@@ -4551,54 +4552,11 @@ static bool inventoryFormatItemWeight(Object* item, char* out, size_t size)
     return true;
 }
 
-// 0x47304C
-static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+// The click menu inventoryWindowOpenContextMenu shows for the item behind keyCode (moved out of
+// it unchanged, so the gamepad's item wheel can ask for the same list: inventoryGamepadMenuIndex).
+static void inventoryContextMenuItems(int keyCode, int inventoryWindowType, Object* item, Object** itemSlot, Object* owner, bool isPartyMemberLootInventory, const GameMouseActionMenuItem** outItems, int* outLength)
 {
-    Object* item;
-    Object** itemSlot;
-    Object* owner;
-
-    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
-    if (quantity == 0) {
-        return;
-    }
-
     ItemType itemType = itemGetType(item);
-
-    MouseButtonEvent mouseEvent;
-    do {
-        inputGetInput();
-
-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
-            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
-        }
-
-        mouseEvent = mouseGetEvent();
-        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
-            if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
-                objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
-            } else {
-                inventoryExamineItem(_stack[0], item);
-            }
-            windowRefresh(gInventoryWindow);
-            return;
-        }
-
-        scheduler.finishUpdate();
-    } while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat);
-
-    inventorySetCursor(INVENTORY_WINDOW_CURSOR_BLANK);
-
-    unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
-
-    int x;
-    int y;
-    mouseGetPosition(&x, &y);
-
-    bool isPartyMemberLootInventory = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
-        && owner != gDude
-        && objectIsPartyMember(owner)
-        && critterIsActive(owner);
 
     int actionMenuItemsLength;
     const GameMouseActionMenuItem* actionMenuItems;
@@ -4666,6 +4624,63 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
             }
         }
     }
+
+    *outItems = actionMenuItems;
+    *outLength = actionMenuItemsLength;
+}
+
+// 0x47304C
+static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+{
+    Object* item;
+    Object** itemSlot;
+    Object* owner;
+
+    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
+    if (quantity == 0) {
+        return;
+    }
+
+    ItemType itemType = itemGetType(item);
+
+    MouseButtonEvent mouseEvent;
+    do {
+        inputGetInput();
+
+        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
+            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
+        }
+
+        mouseEvent = mouseGetEvent();
+        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+            if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
+                objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
+            } else {
+                inventoryExamineItem(_stack[0], item);
+            }
+            windowRefresh(gInventoryWindow);
+            return;
+        }
+
+        scheduler.finishUpdate();
+    } while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat);
+
+    inventorySetCursor(INVENTORY_WINDOW_CURSOR_BLANK);
+
+    unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
+
+    int x;
+    int y;
+    mouseGetPosition(&x, &y);
+
+    bool isPartyMemberLootInventory = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
+        && owner != gDude
+        && objectIsPartyMember(owner)
+        && critterIsActive(owner);
+
+    int actionMenuItemsLength;
+    const GameMouseActionMenuItem* actionMenuItems;
+    inventoryContextMenuItems(keyCode, inventoryWindowType, item, itemSlot, owner, isPartyMemberLootInventory, &actionMenuItems, &actionMenuItemsLength);
 
     const InventoryWindowDescription* windowDescription = &(gInventoryWindowDescriptions[inventoryWindowType]);
     int windowWidth = inventoryGetWindowWidth(inventoryWindowType);
@@ -6617,6 +6632,38 @@ int inventoryGamepadCursor()
     return _inven_is_initialized ? gInventoryCursor : -1;
 }
 
+// Gamepad item wheel: the index of menu entry `menuItem` (GameMouseActionMenuItem) in the click menu
+// the inventory screen opens on the item behind slot keyCode (inventoryContextMenuItems with
+// INVENTORY_WINDOW_TYPE_NORMAL, as inventoryWindowOpenContextMenu builds it there), or -1 when that
+// menu has no such entry, no item is there, or the inventory screen is not open.
+int inventoryGamepadMenuIndex(int keyCode, int menuItem)
+{
+    if (!_inven_is_initialized || !GameMode::isInGameMode(GameMode::kInventory)) {
+        return -1;
+    }
+    InventoryWindowType windowType;
+    if (!inventoryGetCurrentWindowType(&windowType) || windowType != INVENTORY_WINDOW_TYPE_NORMAL) {
+        return -1;
+    }
+
+    Object* item = nullptr;
+    Object** itemSlot = nullptr;
+    Object* owner = nullptr;
+    if (_inven_from_button(keyCode, &item, &itemSlot, &owner) == 0 || item == nullptr) {
+        return -1;
+    }
+
+    const GameMouseActionMenuItem* items = nullptr;
+    int length = 0;
+    inventoryContextMenuItems(keyCode, INVENTORY_WINDOW_TYPE_NORMAL, item, itemSlot, owner, false, &items, &length);
+    for (int index = 0; index < length; index++) {
+        if (items[index] == menuItem) {
+            return index;
+        }
+    }
+    return -1;
+}
+
 // The inventory click menu's highlighted icon in screen coordinates; the item count, 0 when no
 // menu is open.
 int inventoryGamepadActionMenu(int* x, int* y, int* width, int* height)
@@ -6628,6 +6675,12 @@ int inventoryGamepadActionMenu(int* x, int* y, int* width, int* height)
     *x += gGamepadActionMenuX;
     *y += gGamepadActionMenuY;
     return count;
+}
+
+// The inventory click menu's highlighted icon index, -1 when no menu is open.
+int inventoryGamepadActionMenuIndex()
+{
+    return gGamepadActionMenuOpen ? gameMouseGamepadActionMenuIndex() : -1;
 }
 
 static void gamepadJsonItem(std::string* out, const char* key, Object* item)
@@ -6716,10 +6769,10 @@ void inventoryGamepadHostJson(std::string* out)
     Object* item2 = open ? gInventoryRightHandItem : critterGetItem2(gDude);
     Object* armor = open ? gInventoryArmor : critterGetArmor(gDude);
 
-    char buf[160];
-    snprintf(buf, sizeof(buf), "  \"inv\": {\"open\": %s, \"cursor\": %d, \"bag_depth\": %d, \"active_hand\": %d, \"sneaking\": %s, ",
+    char buf[200];
+    snprintf(buf, sizeof(buf), "  \"inv\": {\"open\": %s, \"cursor\": %d, \"bag_depth\": %d, \"active_hand\": %d, \"sneaking\": %s, \"ac\": %d, ",
         open ? "true" : "false", open ? gInventoryCursor : -1, open ? _curr_stack : 0, static_cast<int>(interfaceGetCurrentHand()),
-        dudeHasState(DUDE_STATE_SNEAKING) ? "true" : "false");
+        dudeHasState(DUDE_STATE_SNEAKING) ? "true" : "false", critterGetStat(gDude, STAT_ARMOR_CLASS));
     out->append(buf);
     gamepadJsonItem(out, "item1", item1);
     out->append(", ");
