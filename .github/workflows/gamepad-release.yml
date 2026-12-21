@@ -75,6 +75,12 @@ jobs:
           cp LICENSE.md "out/dist/$name/LICENSE.md"
           cp GAMEPAD-LICENSE.md "out/dist/$name/GAMEPAD-LICENSE.md"
           cp out/build/linux-${{ matrix.arch }}-release/_deps/fallout_gamepad-src/LICENSE "out/dist/$name/LICENSE-fallout-gamepad"
+          gp=out/build/linux-${{ matrix.arch }}-release/_deps/fallout_gamepad-src
+          mkdir -p "out/dist/$name/third-party-licenses"
+          cp "$gp/THIRD_PARTY.md" "out/dist/$name/third-party-licenses/THIRD_PARTY.md"
+          cp "$gp/third_party/cjson/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-cJSON"
+          cp "$gp/third_party/stb/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-stb_truetype"
+          cp "$gp/third_party/gofont/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-Go-fonts"
           tar -czvf "out/dist/$name.tar.gz" -C out/dist "$name"
 
       - name: Upload
