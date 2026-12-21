@@ -251,6 +251,8 @@ int objectLookAtFunc(Object* critter, Object* target, void (*fn)(const char* str
     return -1;
 }
 
+static int objectExamineText(Object* critter, Object* target, void (*fn)(const char* string), bool scriptOverrides, bool runHook);
+
 // 0x49AD78
 int objectExamine(Object* critter, Object* target)
 {
@@ -284,9 +286,18 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
         scriptOverrides = scriptProcResult != 0;
     }
 
+    return objectExamineText(critter, target, fn, scriptOverrides, true);
+}
+
+// The part of objectExamineFunc after the object's description_p_proc: the description (unless
+// the script overrode it) and the extra lines (critter health, car power, weapon ammo, ammo
+// stats). [runHook] false skips the sfall HOOK_DESCRIPTIONOBJ scripts (gamepad, see
+// objectExamineFuncNoScripts).
+static int objectExamineText(Object* critter, Object* target, void (*fn)(const char* string), bool scriptOverrides, bool runHook)
+{
     if (!scriptOverrides) {
         std::string hookDescription;
-        if (scriptHooks_DescriptionObject(target, hookDescription)) {
+        if (runHook && scriptHooks_DescriptionObject(target, hookDescription)) {
             fn(hookDescription.c_str());
         } else {
             char* description = objectGetDescription(target);
@@ -588,6 +599,28 @@ int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* st
     }
 
     return 0;
+}
+
+// Gamepad (item description box): the text objectExamineFunc passes to [fn] when no script
+// changes it, without running any script code. The object's description_p_proc
+// (scriptExecProcWithObjects, which also loads the script and runs its start proc the first time)
+// and the sfall HOOK_DESCRIPTIONOBJ scripts are skipped; [scripted] tells whether either exists
+// for [target], so the text may differ from a real examine. Never draws or prints anything itself.
+int objectExamineFuncNoScripts(Object* critter, Object* target, void (*fn)(const char* string), bool* scripted)
+{
+    if (scripted != nullptr) {
+        *scripted = target->sid != -1 || scriptHooksAnyRegistered(HOOK_DESCRIPTIONOBJ);
+    }
+
+    if (critterIsDead(critter)) {
+        return -1;
+    }
+
+    if (FrmId(target).objectType() == OBJ_TYPE_TILE) {
+        return -1;
+    }
+
+    return objectExamineText(critter, target, fn, false, false);
 }
 
 // 0x49B650

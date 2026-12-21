@@ -225,3 +225,25 @@ player's attacks.
 - Host JSON `combat`: in_combat, rounds (`_combatNumTurns`, 0 after a load), can_end, attacks,
   target_live, target_tile, target_hp_before, target_hp, target_hp_lost, target_hp_lost_total,
   target_dead, hit_location, cmd {count, aimed, confirm, confirmed, result}.
+
+## Item description box
+
+The library's `describe` box (inventory and item picker) asks `query_text "inv.describe"` with a
+slot key code (as `inv.pid`: 1000+ list rows, 2600-2602 hands and armour). The answer is what a
+mouse examine (arrow-cursor click → `inventoryExamineItem`, `inventory.cc`) gives the stats panel,
+one line per string, `\n` between them: `objectGetName`, then whatever `objectExamineFunc`
+passes to its callback (description, or message 493 when there is none; a dude's weapon's ammo
+line 526; an ammo's lines 510-512), then the weight line 540/541 (`inventoryFormatItemWeight`,
+shared with the examine). Built by `inventoryGamepadDescribeItem`: nothing is drawn and no script
+runs. `objectExamineFunc` was split (`proto_instance.cc`) so the box and the real examine share
+the text code: the real examine still runs the object's `description_p_proc` and the sfall
+`HOOK_DESCRIPTIONOBJ` scripts first; `objectExamineFuncNoScripts` skips both, as if neither
+overrode. `query_int "inv.describe_scripted"` is 1 when the item has a script (`sid != -1`) or a
+description hook is registered (`scriptHooksAnyRegistered`), i.e. when the real examine could print
+something else (a script that overrides writes its text to the message window with `display_msg`
+and the panel keeps only the name and weight). The panel draws at most 17 lines; the box shows
+all of them.
+
+Host JSON `inv.examined` (the strings the last `inventoryExamineItem` gave the panel, recorded in
+`inventoryRenderItemDescription`) and `inv.examine_count`, for the harness comparison
+(library `harness-scripts/fo2/describe.fgps`, `tools/describe-compare.py`).

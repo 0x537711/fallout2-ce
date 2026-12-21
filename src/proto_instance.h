@@ -20,6 +20,7 @@ int objectLookAt(Object* critter, Object* target);
 int objectLookAtFunc(Object* critter, Object* target, void (*fn)(const char* string));
 int objectExamine(Object* critter, Object* target);
 int objectExamineFunc(Object* critter, Object* target, void (*fn)(const char* string));
+int objectExamineFuncNoScripts(Object* critter, Object* target, void (*fn)(const char* string), bool* scripted);
 int objectPickup(Object* critter, Object* item);
 int objectDrop(Object* invenObj, Object* itemObj);
 int objectDestroy(Object* obj);

@@ -186,6 +186,11 @@ ProgramValue ScriptHookCall::getNextArgFromScript(Program* program)
     return _args[_scriptArgs++].toProgramValue(program);
 }
 
+bool scriptHooksAnyRegistered(HookType hookType)
+{
+    return hookType >= 0 && hookType < HOOK_COUNT && !scriptHooks[hookType].empty();
+}
+
 bool scriptHooksRegister(Program* program, const HookType hookType, const int procedureIndex)
 {
     assert(program != nullptr && hookType >= 0 && hookType < HOOK_COUNT && procedureIndex >= 0 && procedureIndex < program->procedureCount());

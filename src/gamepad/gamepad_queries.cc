@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <string>
+
 #include <SDL.h>
 
 #include "../character_editor.h"
@@ -504,13 +506,23 @@ void gamepadInterceptActions(void*, int32_t on)
 
 int gamepadQueryText(void*, const char* name, int32_t arg, char* out, int32_t cap)
 {
-    (void)arg;
     if (name == nullptr || out == nullptr || cap <= 0) {
         return 0;
     }
     const int use = gamepadUseQueryText(name, out, cap);
     if (use >= 0) {
         return use;
+    }
+    // Item description box: the inventory examine's panel text for slot key code arg, lines
+    // separated by '\n' (inventoryGamepadDescribeItem). 0 = no item there.
+    if (strcmp(name, "inv.describe") == 0) {
+        std::string text;
+        bool scripted = false;
+        if (!inventoryGamepadDescribeItem(arg, &text, &scripted)) {
+            return 0;
+        }
+        snprintf(out, static_cast<size_t>(cap), "%s", text.c_str());
+        return 1;
     }
     return 0;
 }
@@ -559,6 +571,17 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
     }
     if (strcmp(name, "worldmap.row_area") == 0) { // S-skilldex: the location list's item identity
         *out = wmTownListRowArea(arg);
+        return 1;
+    }
+    // 1 when inv.describe(arg)'s item has a script or an sfall description hook is registered:
+    // the real examine may print something else (the box never runs script code).
+    if (strcmp(name, "inv.describe_scripted") == 0) {
+        std::string text;
+        bool scripted = false;
+        if (!inventoryGamepadDescribeItem(arg, &text, &scripted)) {
+            return 0;
+        }
+        *out = scripted ? 1 : 0;
         return 1;
     }
     if (strcmp(name, "inv.pid") == 0) {

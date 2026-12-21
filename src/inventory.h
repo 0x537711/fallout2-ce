@@ -73,6 +73,8 @@ int inventoryGetWindow();
 int inventoryGamepadCounterValue();
 int inventoryGamepadItemPid(int keyCode);
 int inventoryGamepadBagDepth();
+// Item description box: the inventory examine's panel text for a slot, '\n' between lines.
+bool inventoryGamepadDescribeItem(int keyCode, std::string* out, bool* scripted);
 // V01: inventory cursor (inv.cursor) and the click menu's highlighted icon (actmenu.*).
 int inventoryGamepadCursor();
 int inventoryGamepadActionMenu(int* x, int* y, int* width, int* height);

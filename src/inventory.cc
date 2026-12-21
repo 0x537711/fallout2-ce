@@ -373,6 +373,8 @@ static int _inven_from_button(int keyCode, Object** outItem, Object*** outItemSl
 static void inventoryRenderItemDescription(const char* string);
 static void inventoryDrawCenteredText(unsigned char* buffer, int pitch, int width, int x, int y, const char* text, ColorWithFlags color);
 static void inventoryExamineItem(Object* critter, Object* item);
+static bool inventoryFormatItemWeight(Object* item, char* out, size_t size);
+static void gamepadRecordExamineLine(const char* string);
 static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType);
 static void inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
 static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
@@ -479,6 +481,12 @@ static bool _inven_is_initialized = false;
 
 // 0x519064 inven_display_msg_line
 static int _inven_display_msg_line = 1;
+
+// Gamepad: the strings the last inventoryExamineItem gave the stats panel (name, description
+// lines, weight) and how many examines ran; host JSON inv.examined / inv.examine_count, so harness
+// scripts can compare the pad's description box with the engine's own examine.
+static std::vector<std::string> gGamepadExamineLines;
+static int gGamepadExamineCount = 0;
 
 // 0x519068 iscr_data
 static const InventoryWindowDescription gInventoryWindowDescriptions[INVENTORY_WINDOW_TYPE_COUNT] = {
@@ -4372,6 +4380,9 @@ static void inventoryRenderItemDescription(const char* string)
         return;
     }
 
+    // Gamepad: keep what the panel was given (host JSON inv.examined; nothing else reads it).
+    gamepadRecordExamineLine(string);
+
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
     int pitch = inventoryLayout.windowWidth;
     windowBuffer += pitch * INVENTORY_SUMMARY_Y + inventoryLayout.summaryX;
@@ -4482,6 +4493,8 @@ static void inventoryExamineItem(Object* critter, Object* item)
 
     // Reset item description lines counter.
     _inven_display_msg_line = 0;
+    gGamepadExamineLines.clear();
+    gGamepadExamineCount++;
 
     // Render item's name.
     char* itemName = objectGetName(item);
@@ -4506,25 +4519,36 @@ static void inventoryExamineItem(Object* critter, Object* item)
     objectExamineFunc(critter, item, inventoryRenderItemDescription);
 
     // Add weight if neccessary.
-    int weight = itemGetWeight(item);
-    if (weight != 0) {
-        MessageListItem messageListItem;
-        messageListItem.num = 540;
-
-        if (weight == 1) {
-            messageListItem.num = 541;
-        }
-
-        if (!messageListGetItem(&gProtoMessageList, &messageListItem)) {
-            debugPrint("\nError: Couldn't find message!");
-        }
-
-        char formattedText[40];
-        snprintf(formattedText, sizeof(formattedText), messageListItem.text, weight);
+    char formattedText[40];
+    if (inventoryFormatItemWeight(item, formattedText, sizeof(formattedText))) {
         inventoryRenderItemDescription(formattedText);
     }
 
     fontSetCurrent(oldFont);
+}
+
+// The weight line of inventoryExamineItem ("It weighs %d pounds."), false when the item weighs
+// nothing (no line). Shared with the gamepad's item description (inventoryGamepadDescribeItem).
+static bool inventoryFormatItemWeight(Object* item, char* out, size_t size)
+{
+    int weight = itemGetWeight(item);
+    if (weight == 0) {
+        return false;
+    }
+
+    MessageListItem messageListItem;
+    messageListItem.num = 540;
+
+    if (weight == 1) {
+        messageListItem.num = 541;
+    }
+
+    if (!messageListGetItem(&gProtoMessageList, &messageListItem)) {
+        debugPrint("\nError: Couldn't find message!");
+    }
+
+    snprintf(out, size, messageListItem.text, weight);
+    return true;
 }
 
 // 0x47304C
@@ -6525,6 +6549,62 @@ int inventoryGamepadItemPid(int keyCode)
     return item->pid;
 }
 
+static void gamepadRecordExamineLine(const char* string)
+{
+    gGamepadExamineLines.emplace_back(string);
+}
+
+static std::vector<std::string>* gGamepadDescribeSink = nullptr;
+
+static void gamepadDescribeCollect(const char* string)
+{
+    if (gGamepadDescribeSink != nullptr && string != nullptr) {
+        gGamepadDescribeSink->emplace_back(string);
+    }
+}
+
+// Gamepad item description box (query_text "inv.describe", arg = slot key code as for inv.pid):
+// the strings inventoryExamineItem gives the stats panel for the item behind the slot, in order,
+// one per line: the name (objectGetName), what objectExamineFunc passes to its callback
+// (description, a weapon's ammo line, an ammo's three stat lines), the weight line. Built without
+// drawing and without running scripts (objectExamineFuncNoScripts); [scripted] is set when the
+// item's script or an sfall description hook could have changed the real examine's text. False
+// when no item is there or neither the inventory nor the use-on picker is open.
+bool inventoryGamepadDescribeItem(int keyCode, std::string* out, bool* scripted)
+{
+    *scripted = false;
+    if (!_inven_is_initialized || (!GameMode::isInGameMode(GameMode::kInventory) && !GameMode::isInGameMode(GameMode::kUseOn))) {
+        return false;
+    }
+
+    Object* item = nullptr;
+    if (_inven_from_button(keyCode, &item, nullptr, nullptr) == 0 || item == nullptr) {
+        return false;
+    }
+
+    std::vector<std::string> lines;
+    const char* name = objectGetName(item);
+    if (name != nullptr) {
+        lines.emplace_back(name);
+    }
+    gGamepadDescribeSink = &lines;
+    objectExamineFuncNoScripts(_stack[0], item, gamepadDescribeCollect, scripted);
+    gGamepadDescribeSink = nullptr;
+    char weight[40];
+    if (inventoryFormatItemWeight(item, weight, sizeof(weight))) {
+        lines.emplace_back(weight);
+    }
+
+    out->clear();
+    for (size_t index = 0; index < lines.size(); index++) {
+        if (index != 0) {
+            out->push_back('\n');
+        }
+        out->append(lines[index]);
+    }
+    return true;
+}
+
 // 0 in the top-level inventory, >0 inside an opened bag.
 int inventoryGamepadBagDepth()
 {
@@ -6560,6 +6640,30 @@ static void gamepadJsonItem(std::string* out, const char* key, Object* item)
         snprintf(buf, sizeof(buf), "\"%s\": {\"pid\": %d, \"ammo\": %d}", key, item->pid, ammo);
     }
     out->append(buf);
+}
+
+// Lines joined with '\n' as one JSON string.
+static void gamepadJsonString(std::string* out, const std::vector<std::string>& lines)
+{
+    out->push_back('"');
+    for (size_t index = 0; index < lines.size(); index++) {
+        if (index != 0) {
+            out->append("\\n");
+        }
+        for (unsigned char c : lines[index]) {
+            if (c == '"' || c == '\\') {
+                out->push_back('\\');
+                out->push_back(static_cast<char>(c));
+            } else if (c < 0x20 || c >= 0x80) { // control bytes; game text is Latin-1
+                char esc[8];
+                snprintf(esc, sizeof(esc), "\\u%04x", c);
+                out->append(esc);
+            } else {
+                out->push_back(static_cast<char>(c));
+            }
+        }
+    }
+    out->push_back('"');
 }
 
 // {"<pid>": quantity, ...} of the inventory's loose items (equipped ones skipped).
@@ -6670,7 +6774,13 @@ void inventoryGamepadHostJson(std::string* out)
         out->append(buf);
         first = false;
     }
-    out->append("}},\n");
+    out->append("}");
+
+    // What the last mouse examine gave the stats panel (see gGamepadExamineLines).
+    snprintf(buf, sizeof(buf), ", \"examine_count\": %d, \"examined\": ", gGamepadExamineCount);
+    out->append(buf);
+    gamepadJsonString(out, gGamepadExamineLines);
+    out->append("},\n");
 
     // Barter screen contents (barterProcessUI): the two offer tables and the barterer's inventory,
     // pid -> quantity, so harness scripts can check how many items a move put on a table.

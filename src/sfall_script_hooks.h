@@ -342,6 +342,8 @@ enum class EncounterHookResult {
 };
 
 bool scriptHooksRegister(Program* program, HookType hookType, int procedureIndex);
+// Gamepad: whether any script registered a hook of this type (nothing runs).
+bool scriptHooksAnyRegistered(HookType hookType);
 bool scriptHooks_StdProcedure(ScriptProc procedureNumber, Object* self, Object* source, Object* target, int fixedParam, bool after);
 void scriptHooks_ItemDamage(Object* weapon, Object* critter, HitMode hitMode, bool isMeleeWeaponAttack, int* minDamagePtr, int* maxDamagePtr);
 int scriptHooks_AmmoCost(Object* weapon, int rounds, int ammoCost, AmmoCostHookType hookType);
