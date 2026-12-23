@@ -15,6 +15,7 @@
 
 #include <SDL.h>
 
+#include "../art.h"
 #include "../character_editor.h"
 #include "../color.h"
 #include "../combat.h"
@@ -33,6 +34,7 @@
 #include "../map.h"
 #include "../proto.h"
 #include "../settings.h"
+#include "../tile.h"
 #include "../mouse.h"
 #include "../worldmap.h"
 #include "../svga.h"
@@ -628,6 +630,40 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
     // game_pref, as a plain move click runs with it on (game_mouse.cc:1081-1093). Read-only.
     if (strcmp(name, "prefs.running") == 0) {
         *out = settings.preferences.running ? 1 : 0;
+        return 1;
+    }
+    // T1.1 motion trace (read-only). Off the hex map (gamepad_walk.cc hexMapActive: no dude, no
+    // map, the world map up) the pose names are not answered.
+    if (strcmp(name, "frames.presented") == 0) {
+        *out = gamepadPresentCount();
+        return 1;
+    }
+    if (strcmp(name, "player.pose") == 0 || strcmp(name, "player.anim") == 0
+        || strcmp(name, "player.frame") == 0) {
+        if (gDude == nullptr || static_cast<int>(mapGetCurrentMap()) < 0 || !tileIsValid(gDude->tile)
+            || (GameMode::getCurrentGameMode() & GameMode::kWorldmap) != 0) {
+            return 0;
+        }
+        if (strcmp(name, "player.frame") == 0) {
+            *out = gDude->frame;
+            return 1;
+        }
+        // The fid's animation code (animation_defs.h): what _object_animate draws this frame.
+        const int anim = FrmId(gDude).animationType();
+        if (strcmp(name, "player.anim") == 0) {
+            *out = anim;
+            return 1;
+        }
+        // Pose class: 0 stand, 1 walk, 2 run, 3 anything else (knock-down, use, the fire dance).
+        int pose = 3;
+        if (anim == ANIM_STAND) {
+            pose = 0;
+        } else if (anim == ANIM_WALK) {
+            pose = 1;
+        } else if (anim == ANIM_RUNNING) {
+            pose = 2;
+        }
+        *out = pose;
         return 1;
     }
     if (strcmp(name, "player.level_up") == 0) {

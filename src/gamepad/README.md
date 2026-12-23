@@ -119,6 +119,13 @@ timings. `query_int "prefs.running"` (T2.2) is `settings.preferences.running` (1
 preference that makes a plain move click run (`game_mouse.cc:1081-1093`); the library runs on it
 with `walk.run_source = game_pref`. Findings: library `docs/plan/spikes/W01.md`.
 
+Motion trace (T1.1, read-only; the library's `src/harness/trace.h`): `query_int "player.pose"`
+(0 stand, 1 walk, 2 run, 3 other, from `FrmId(gDude).animationType()`: `ANIM_STAND`, `ANIM_WALK`,
+`ANIM_RUNNING`), `"player.anim"` (that animation code), `"player.frame"` (`gDude->frame`); none of
+them is answered off the hex map (the `hexMapActive` rule). `"frames.presented"` counts
+`gamepadAdapterRenderOverlay` calls, once per present (`svga.cc` `renderFrame`); its own counter,
+since `framesPresented` resets every second for the FPS display.
+
 ## Camera commands (K01)
 
 `gamepad_camera.cc`: `FGP_CMD_SCROLL_MAP` (arg/arg2 = x/y steps of `mapScroll`'s size, 32 px and
