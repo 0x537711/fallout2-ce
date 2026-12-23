@@ -256,18 +256,29 @@ namespace {
             && critter->data.critter.combat.team != gDude->data.critter.combat.team;
     }
 
+    // B1: a CRITTER_NO_STEAL critter, dead or alive, has Look as the engine's default action
+    // (gameMouseRefresh, game_mouse.cc, OBJ_TYPE_CRITTER case; a corpse never talks, since
+    // _obj_action_can_talk_to needs critterIsActive), and looting it is refused
+    // (actionLootCritter, actions.cc; inventoryOpenLooting, inventory.cc). So it is never "Loot"
+    // and never FGP_OF_HAS_LOOT.
+    bool critterNoSteal(Object* obj)
+    {
+        return critterFlagCheck(ProtoId(obj), CRITTER_NO_STEAL);
+    }
+
     // The verb of the default (left-click) action, as game_mouse.cc picks it; empty = Look only.
+    // Our one difference from the engine: an empty lootable corpse is Look only here, Use there.
     const char* defaultVerb(Object* obj, Kind kind)
     {
         switch (kind) {
         case Kind::Critter:
             if (critterIsDead(obj)) {
-                return obj->data.inventory.length > 0 ? "Loot" : "";
+                return !critterNoSteal(obj) && obj->data.inventory.length > 0 ? "Loot" : "";
             }
             if (_obj_action_can_talk_to(obj)) {
                 return isInCombat() ? "" : "Talk";
             }
-            return critterFlagCheck(ProtoId(obj), CRITTER_NO_STEAL) ? "" : "Use";
+            return critterNoSteal(obj) ? "" : "Use";
         case Kind::Item:
             return "Get";
         case Kind::Container:
@@ -290,7 +301,7 @@ namespace {
         if (kind == Kind::Critter) {
             if (critterIsDead(obj)) {
                 flags |= FGP_OF_DEAD;
-                if (obj->data.inventory.length > 0) {
+                if (obj->data.inventory.length > 0 && !critterNoSteal(obj)) {
                     flags |= FGP_OF_HAS_LOOT;
                 }
             } else if ((obj->data.critter.combat.results & DAM_KNOCKED_OUT) != 0) {
@@ -844,7 +855,7 @@ namespace {
                 }
                 return actionTalk(gDude, obj) != -1;
             }
-            if (critterFlagCheck(ProtoId(obj), CRITTER_NO_STEAL)) {
+            if (critterNoSteal(obj)) {
                 return false;
             }
             return actionLootCritter(gDude, obj) != -1;
@@ -900,7 +911,7 @@ namespace {
                     if (partyTradeFromMenu(obj)) {
                         items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE);
                     }
-                } else if (!critterFlagCheck(ProtoId(obj), CRITTER_NO_STEAL)) {
+                } else if (!critterNoSteal(obj)) {
                     items.push_back(GAME_MOUSE_ACTION_MENU_ITEM_USE);
                 }
                 if (actionCheckPush(gDude, obj)) {
