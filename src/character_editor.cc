@@ -7642,6 +7642,31 @@ static void customTownReputationFree()
 
 // ---- gamepad queries (focus graph value/count/identity queries; see gamepad_queries.cc) ----
 
+// Play mode: skill rows adjust while points are unspent or this visit put points into a skill
+// (then - can refund them; it stops at gCharacterEditorSkillsBackup). This compares base skill
+// points with the visit-start copy, not the unspent count: a level-up's points are granted by
+// characterEditorUpdateLevel() after characterEditorSavePlayer(), so the unspent backup is the
+// pre-grant count and reads the same once every point is spent.
+static bool characterEditorSkillRowsAdjustable()
+{
+    if (gCharacterEditorIsCreationMode || gCharacterEditorWindow == -1) {
+        return false;
+    }
+    if (pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS) > 0) {
+        return true;
+    }
+    Proto* proto;
+    if (protoGetProto(gDude, &proto) == -1) {
+        return false;
+    }
+    for (int skill = 0; skill < SKILL_COUNT; skill++) {
+        if (proto->critter.data.skills[skill] != gCharacterEditorDudeDataBackup.skills[skill]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool characterEditorQueryInt(const char* name, int arg, int* out)
 {
     if (strcmp(name, "editor.special") == 0) {
@@ -7655,10 +7680,7 @@ bool characterEditorQueryInt(const char* name, int arg, int* out)
         return true;
     }
     if (strcmp(name, "editor.skill_rows_adj") == 0 || strcmp(name, "editor.skill_rows_info") == 0) {
-        // Play mode: skill rows adjust while points are unspent or this visit changed any.
-        bool adjustable = !gCharacterEditorIsCreationMode && gCharacterEditorWindow != -1
-            && (pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS) > 0
-                || pcGetStat(PC_STAT_UNSPENT_SKILL_POINTS) != gCharacterEditorUnspentSkillPointsBackup);
+        bool adjustable = characterEditorSkillRowsAdjustable();
         bool wantAdjustable = strcmp(name, "editor.skill_rows_adj") == 0;
         *out = (adjustable == wantAdjustable) ? SKILL_COUNT : 0;
         return true;
