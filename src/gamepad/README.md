@@ -125,6 +125,18 @@ moved. `FGP_CMD_CENTER_ON` (arg = tile, -1 = the player) is `tileSetCenter(tile,
 TILE_SET_CENTER_REFRESH_WINDOW)` (EDG clamps instead of refusing, as on map load). Host JSON
 `camera`: centre tile, scroll/centre counters, the last request and how many steps it took.
 
+## Host notices (T2.4)
+
+`gamepadAdapterNoteNotice(title, body, count)` records the text of a modal box the pad path
+skipped: title and body lines trimmed and joined with single spaces into a 256-byte line (engine
+codepage), and a counter +1. The library polls `query_int("notice.seq")` (0 before the first
+notice) and toasts `query_text("notice.text")` (no answer before the first notice) when the
+counter rises. The only producer is `character_editor.cc` `characterEditorShowRefusal()`: with the
+pad owning the pointer the skill +/− refusal box ("At maximum level.", "At minimum level.", "Not
+enough skill points available.", editor.msg 132-136) is skipped and its text noted instead; the
+error sound, the refusal itself and the mouse's box are unchanged. Host JSON `notice`: `seq`,
+`text`.
+
 ## Combat destination hex (M02)
 
 No new command: the library's destination places the pointer on the hex and calls

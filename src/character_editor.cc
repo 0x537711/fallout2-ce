@@ -5099,11 +5099,13 @@ static void characterEditorHandleInfoButtonPressed(int eventCode)
     characterEditorDrawCard();
 }
 
-// A refused skill change: the original's dialog for the mouse; with the pad in charge only the
-// error sound (already played) and the caller's declared-edge bump, no dialog to dismiss.
+// A refused skill change: the original's dialog for the mouse; with the pad in charge no dialog to
+// dismiss: the error sound (already played), the caller's declared-edge bump, and the dialog's
+// text handed to the library as a host notice, which shows it as a toast.
 static int characterEditorShowRefusal(const char* title, const char** body, int count, int x, int y, Color titleColor, const char* buttonText, Color buttonColor, DialogBoxOptions flags)
 {
     if (gamepadAdapterPointerOwned()) {
+        gamepadAdapterNoteNotice(title, body, count);
         return 0;
     }
     return showDialogBox(title, body, count, x, y, titleColor, buttonText, buttonColor, flags);

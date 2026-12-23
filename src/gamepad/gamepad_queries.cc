@@ -504,6 +504,62 @@ void gamepadInterceptActions(void*, int32_t on)
     gInterceptActions = on != 0;
 }
 
+namespace {
+
+    // The latest host notice (T2.4): a skipped modal box's text, one line, engine codepage.
+    char gNoticeText[256];
+    int32_t gNoticeSeq = 0;
+
+    // Appends `part` with its leading and trailing spaces trimmed, a single space before it unless
+    // it is the first part. Truncates at the buffer's end.
+    void noticeAppend(const char* part, size_t* len)
+    {
+        if (part == nullptr) {
+            return;
+        }
+        while (*part == ' ' || *part == '\t' || *part == '\n' || *part == '\r') {
+            part++;
+        }
+        size_t n = strlen(part);
+        while (n > 0 && (part[n - 1] == ' ' || part[n - 1] == '\t' || part[n - 1] == '\n' || part[n - 1] == '\r')) {
+            n--;
+        }
+        if (n == 0 || *len >= sizeof(gNoticeText) - 1) {
+            return;
+        }
+        const int wrote = snprintf(gNoticeText + *len, sizeof(gNoticeText) - *len, "%s%.*s",
+            *len > 0 ? " " : "", static_cast<int>(n), part);
+        if (wrote > 0) {
+            *len += static_cast<size_t>(wrote);
+            if (*len > sizeof(gNoticeText) - 1) {
+                *len = sizeof(gNoticeText) - 1;
+            }
+        }
+    }
+
+} // namespace
+
+void gamepadAdapterNoteNotice(const char* title, const char* const* body, int count)
+{
+    size_t len = 0;
+    gNoticeText[0] = '\0';
+    noticeAppend(title, &len);
+    for (int index = 0; body != nullptr && index < count; index++) {
+        noticeAppend(body[index], &len);
+    }
+    gNoticeSeq++;
+}
+
+int32_t gamepadNoticeSeq()
+{
+    return gNoticeSeq;
+}
+
+const char* gamepadNoticeText()
+{
+    return gNoticeText;
+}
+
 int gamepadQueryText(void*, const char* name, int32_t arg, char* out, int32_t cap)
 {
     if (name == nullptr || out == nullptr || cap <= 0) {
@@ -512,6 +568,14 @@ int gamepadQueryText(void*, const char* name, int32_t arg, char* out, int32_t ca
     const int use = gamepadUseQueryText(name, out, cap);
     if (use >= 0) {
         return use;
+    }
+    // Host notice (T2.4): the latest skipped modal box's text; nothing before the first one.
+    if (strcmp(name, "notice.text") == 0) {
+        if (gNoticeSeq == 0) {
+            return 0;
+        }
+        snprintf(out, static_cast<size_t>(cap), "%s", gNoticeText);
+        return 1;
     }
     // Item description box: the inventory examine's panel text for slot key code arg, lines
     // separated by '\n' (inventoryGamepadDescribeItem). 0 = no item there.
@@ -677,6 +741,12 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
             }
         }
         *out = 0;
+        return 1;
+    }
+    // Host notice counter (T2.4): +1 per notice, 0 before the first. Answering it at all tells
+    // the library that this host reports notices.
+    if (strcmp(name, "notice.seq") == 0) {
+        *out = gNoticeSeq;
         return 1;
     }
     // Character editor and perk picker (S-chareditor).

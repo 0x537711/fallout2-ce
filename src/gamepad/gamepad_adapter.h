@@ -64,6 +64,10 @@ bool gamepadAdapterPointerOwned();
 void gamepadAdapterNoteHexPreview(int tile, const char* apText);
 // X01: the player starts an attack on `defender` (combat.cc _combat_attack; any input route).
 void gamepadAdapterNoteAttack(Object* defender, int hitLocation);
+// A host notice: the text of a modal box the mouse player gets and the pad path skipped
+// (character_editor.cc characterEditorShowRefusal). Title and body lines are joined with single
+// spaces; the library reads it with query_int("notice.seq") / query_text("notice.text").
+void gamepadAdapterNoteNotice(const char* title, const char* const* body, int count);
 
 #else
 
@@ -87,6 +91,7 @@ inline bool gamepadAdapterCursorSuppressed() { return false; }
 inline bool gamepadAdapterPointerOwned() { return false; }
 inline void gamepadAdapterNoteHexPreview(int, const char*) {}
 inline void gamepadAdapterNoteAttack(Object*, int) {}
+inline void gamepadAdapterNoteNotice(const char*, const char* const*, int) {}
 
 #endif
 
