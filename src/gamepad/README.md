@@ -52,6 +52,8 @@ so the renderer is rebuilt (library script `fo2/overlay-window-toggle.fgps`).
 
 Files: `gamepad_adapter.cc` (lifecycle, hooks), `gamepad_queries.cc` (host state, keys, hotkey
 actions, named queries), `gamepad_harness.cc` (log, files, capture, host JSON, exit),
+`gamepad_file.cc` (atomic `write_file`: temp + fsync + rename, symlinks resolved; standalone test
+`tests/gamepad_atomic_write_test.cc`),
 `gamepad_world.cc` (world candidates, C01).
 
 ## World candidates (C01)

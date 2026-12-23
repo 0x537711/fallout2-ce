@@ -46,6 +46,7 @@
 #include "../svga.h"
 #include "../tile.h"
 #include "../win32.h"
+#include "gamepad_file.h"
 #include "gamepad_ui.h"
 
 namespace fallout {
@@ -204,15 +205,10 @@ int gamepadReadFile(void*, const char* path, char** data, size_t* len)
     return 1;
 }
 
+// Temp file + rename (gamepad_file.cc): a crash mid-save never leaves a truncated file.
 int gamepadWriteFile(void*, const char* path, const char* data, size_t len)
 {
-    const std::string full = resolvePath(path);
-    FILE* f = fopen(full.c_str(), "wb");
-    if (f == nullptr) {
-        return 0;
-    }
-    const bool ok = fwrite(data, 1, len, f) == len;
-    return fclose(f) == 0 && ok ? 1 : 0;
+    return gamepadAtomicWrite(resolvePath(path), data, len) ? 1 : 0;
 }
 
 int64_t gamepadFileMtime(void*, const char* path)
