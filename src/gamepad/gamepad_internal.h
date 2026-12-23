@@ -93,6 +93,9 @@ void gamepadWorldHostJson(std::string* s);
 int gamepadUseQueryText(const char* name, char* out, int32_t cap);
 bool gamepadUseCancel();
 int gamepadQueryText(void* u, const char* name, int32_t arg, char* out, int32_t cap);
+// The latest host notice (gamepadAdapterNoteNotice): its sequence number (0 = none yet) and text.
+int32_t gamepadNoticeSeq();
+const char* gamepadNoticeText();
 
 // ---- gamepad_worldmap.cc: world map (WM1, hook 17) ----
 int gamepadQueryWorldmap(void* u, fgp_worldmap_info* out);

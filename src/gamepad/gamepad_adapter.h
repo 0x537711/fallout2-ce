@@ -67,6 +67,10 @@ void gamepadAdapterNoteAttack(Object* defender, int hitLocation);
 // Player-visible glue text: entry `id` of game\gamepad.msg in the game's language (English
 // merged in for missing ids), else `english`, the text compiled in. Loaded on the first call.
 const char* gamepadAdapterText(int id, const char* english);
+// A host notice: the text of a modal box the mouse player gets and the pad path skipped
+// (character_editor.cc characterEditorShowRefusal). Title and body lines are joined with single
+// spaces; the library reads it with query_int("notice.seq") / query_text("notice.text").
+void gamepadAdapterNoteNotice(const char* title, const char* const* body, int count);
 
 #else
 
@@ -91,6 +95,7 @@ inline bool gamepadAdapterPointerOwned() { return false; }
 inline void gamepadAdapterNoteHexPreview(int, const char*) {}
 inline void gamepadAdapterNoteAttack(Object*, int) {}
 inline const char* gamepadAdapterText(int, const char* english) { return english; }
+inline void gamepadAdapterNoteNotice(const char*, const char* const*, int) {}
 
 #endif
 

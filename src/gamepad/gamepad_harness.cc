@@ -292,6 +292,10 @@ int gamepadDumpHostJson(void*, char** json)
         appendJsonString(&s, last);
         s.append("},\n");
     }
+    // T2.4: the latest host notice (a skipped modal box's text).
+    appendf(&s, "  \"notice\": {\"seq\": %d, \"text\": ", static_cast<int>(gamepadNoticeSeq()));
+    appendJsonString(&s, gamepadNoticeText());
+    s.append("},\n");
     gamepadWorldmapHostJson(&s);
     inventoryGamepadHostJson(&s);
     gameDialogGamepadHostJson(&s);
