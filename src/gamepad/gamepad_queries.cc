@@ -32,6 +32,7 @@
 #include "../kb.h"
 #include "../map.h"
 #include "../proto.h"
+#include "../settings.h"
 #include "../mouse.h"
 #include "../worldmap.h"
 #include "../svga.h"
@@ -553,6 +554,12 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         HitMode hitMode;
         bool aiming;
         *out = interfaceGetCurrentHitMode(&hitMode, &aiming) == 0 ? 1 : 0;
+        return 1;
+    }
+    // T2.2: the game's Preferences > Running. The library runs on it with walk.run_source =
+    // game_pref, as a plain move click runs with it on (game_mouse.cc:1081-1093). Read-only.
+    if (strcmp(name, "prefs.running") == 0) {
+        *out = settings.preferences.running ? 1 : 0;
         return 1;
     }
     if (strcmp(name, "player.level_up") == 0) {

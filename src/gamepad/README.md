@@ -112,7 +112,9 @@ zone when loaded, else the legacy border and scroll blockers), `screen_to_tile`,
 player fields of `get_state`. Engine accessors in `animation.cc`: `dudeMoveToTile(tile, run)` (the
 move-click path without the mouse), `animationStopAtNextTile(obj)`, `animationGetMoveProgress()`.
 Host JSON `walk` adds move progress, the settings that change moves, counters and path query
-timings. Findings: library `docs/plan/spikes/W01.md`.
+timings. `query_int "prefs.running"` (T2.2) is `settings.preferences.running` (1/0), the
+preference that makes a plain move click run (`game_mouse.cc:1081-1093`); the library runs on it
+with `walk.run_source = game_pref`. Findings: library `docs/plan/spikes/W01.md`.
 
 ## Camera commands (K01)
 
