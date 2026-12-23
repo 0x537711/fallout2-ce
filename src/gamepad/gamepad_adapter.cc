@@ -350,6 +350,15 @@ void gamepadAdapterMapChanged()
     }
 }
 
+void gamepadAdapterPlayerTurn(bool begin)
+{
+    // No tick runs during the other combatants' turns (the library ticks from inputGetInput,
+    // which combat calls only in _combat_input), so the library learns the turn boundaries here.
+    if (gCtx != nullptr) {
+        fgp_notify(gCtx, begin ? FGP_N_PLAYER_TURN_BEGIN : FGP_N_PLAYER_TURN_END, 0, nullptr);
+    }
+}
+
 // Screen tags nest (a dialog box over the character editor); the innermost one wins.
 static std::vector<const char*> gScreenTags;
 

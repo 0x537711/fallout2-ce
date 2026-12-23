@@ -3424,7 +3424,13 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
                     _combat_outline_on();
                 }
 
-                if (_combat_input() == -1) {
+                // Gamepad (B3): tell the library where the player's turn starts and ends; it
+                // ticks only inside _combat_input. Notification only, no rule change.
+                gamepadAdapterPlayerTurn(true);
+                const int inputResult = _combat_input();
+                gamepadAdapterPlayerTurn(false);
+
+                if (inputResult == -1) {
                     if (_combat_end_due_to_load == 0) {
                         gameUiDisable(1);
                         gameMouseSetCursor(MOUSE_CURSOR_WAIT_WATCH);
