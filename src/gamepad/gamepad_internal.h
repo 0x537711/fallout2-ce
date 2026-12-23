@@ -88,6 +88,9 @@ int gamepadWorldPerform(const fgp_command* cmd);
 int gamepadRasterizeText(void* u, const char* utf8, int32_t font, uint32_t rgba, void** px, int32_t* w, int32_t* h);
 // Host JSON lines for the world (world_active, cursor_suppressed, hex_cursor).
 void gamepadWorldHostJson(std::string* s);
+// T3.2: query_int combat.approach.{steps,ap,landing_steps,landing_ap} (arg = a tile) and
+// combat.melee_mode. False when `name` is none of them.
+bool gamepadApproachQueryInt(const char* name, int32_t arg, int32_t* out);
 // Use-on targeting (U01): query_text "use.mode" / "use.label" (-1 = not a use query) and the
 // cancel_use host action.
 int gamepadUseQueryText(const char* name, char* out, int32_t cap);

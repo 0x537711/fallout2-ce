@@ -537,6 +537,10 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         *out = combatGamepadCanEnd() ? 1 : 0;
         return 1;
     }
+    // T3.2: the melee reach for the target panel (gamepad_world.cc).
+    if (gamepadApproachQueryInt(name, arg, out)) {
+        return 1;
+    }
     // X01: never. The engine attacks only an object: _combat_attack() and
     // _combat_check_bad_shot() take a defender object, and the crosshair click
     // (_gmouse_handle_event) picks a critter or a door under the cursor and does nothing on an
