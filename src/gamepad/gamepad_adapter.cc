@@ -18,7 +18,10 @@
 
 #include "../debug.h"
 #include "../dinput.h"
+#include "../game.h"
+#include "../message.h"
 #include "../mouse.h"
+#include "../platform_compat.h"
 #include "../svga.h"
 #include "../text_font.h"
 #include "../window_manager.h"
@@ -31,6 +34,11 @@ namespace {
 
     fgp_ctx* gCtx = nullptr;
     bool gInTick = false;
+
+    // game\gamepad.msg (gamepadAdapterText), loaded on first use: the adapter starts from
+    // inputInit, possibly before the db is up.
+    MessageList gGamepadMessageList;
+    bool gGamepadMessagesTried = false;
 
     // Text field announced by gamepadAdapterTextField for the next beginTextInput.
     fgp_rect gTextField {};
@@ -192,6 +200,10 @@ void gamepadAdapterInit()
 
 void gamepadAdapterExit()
 {
+    if (gGamepadMessagesTried) {
+        messageListFree(&gGamepadMessageList);
+        gGamepadMessagesTried = false;
+    }
     if (gCtx == nullptr) {
         return;
     }
@@ -199,6 +211,25 @@ void gamepadAdapterExit()
     gCtx = nullptr;
     fgp_sdl2_shutdown(ctx);
     fgp_destroy(ctx);
+}
+
+const char* gamepadAdapterText(int id, const char* english)
+{
+    if (!gGamepadMessagesTried) {
+        gGamepadMessagesTried = true;
+        messageListInit(&gGamepadMessageList);
+        char path[COMPAT_MAX_PATH];
+        snprintf(path, sizeof(path), "%s%s", gGameMsgPath, "gamepad.msg");
+        if (!messageListLoad(&gGamepadMessageList, path)) {
+            debugPrint("[fgp] %s not found, glue text in English\n", path);
+        }
+    }
+    MessageListItem item;
+    item.num = id;
+    if (messageListGetItem(&gGamepadMessageList, &item)) {
+        return item.text;
+    }
+    return english;
 }
 
 bool gamepadAdapterHandleEvent(const SDL_Event* event)

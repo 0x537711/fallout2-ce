@@ -1230,8 +1230,8 @@ static int gamepadAttackPerform(const fgp_command* cmd)
         char title[96];
         char name[64];
         objectName(obj, classify(obj), name, sizeof(name));
-        snprintf(title, sizeof(title), "Attack %s?", name);
-        const char* body[] = { "They are not hostile." };
+        snprintf(title, sizeof(title), gamepadAdapterText(110, "Attack %s?"), name);
+        const char* body[] = { gamepadAdapterText(111, "They are not hostile.") };
         // A native Yes/No box (dbox.cc), run at the safe point like quickload_ask; its focus graph
         // enters on No.
         const int answer = showDialogBox(title, body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons);

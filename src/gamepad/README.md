@@ -199,7 +199,7 @@ Host JSON `worldmap`: active, town map, travelling, party, area and the command 
 
 `combat.cc` entry points: `combatGamepadAttack(target, forceAim)` (the engine's
 `_combat_attack_this`; `forceAim` opens the body-part screen, or shows "You cannot aim this
-attack." when the mode cannot aim), `combatGamepadCanEnd()` (the active-combatant check of
+attack." (`gamepad.msg` 100) when the mode cannot aim), `combatGamepadCanEnd()` (the active-combatant check of
 `combatAttemptEnd`, no message, no join scripts) and `combatGamepadEndCombatOrTurn()`
 (`combatAttemptEnd`; when the engine refuses, a Space ends the turn instead, so hold Y never does
 nothing). Hook `gamepadAdapterNoteAttack(defender, hitLocation)` in `_combat_attack` for the
@@ -226,6 +226,22 @@ player's attacks.
 - Host JSON `combat`: in_combat, rounds (`_combatNumTurns`, 0 after a load), can_end, attacks,
   target_live, target_tile, target_hp_before, target_hp, target_hp_lost, target_hp_lost_total,
   target_dead, hit_location, cmd {count, aimed, confirm, confirmed, result}.
+
+## Strings
+
+Player-visible glue text lives in `files/ce.dat/text/<language>/game/gamepad.msg` (packed into
+`ce.dat` with upstream's `ce.msg`; a separate file so our ids never collide with upstream's).
+Player-visible glue text goes through `gamepadAdapterText(id, "<English>")`, never a bare
+literal: it loads `game\gamepad.msg` on first use with `messageListLoad` (the game's `language`,
+English merged in for missing ids) and returns the compiled-in English when the id or the file is
+missing. With `FALLOUT_GAMEPAD=OFF` it is an inline function returning the English.
+
+- Id ranges: 100-199 combat (X01: 100 cannot aim, 110-111 the non-hostile attack confirm),
+  200-299 shortcuts (Q01: 200-201 the `quickload_ask` box).
+- Only English ships; other languages fall back to it.
+- `python3 tests/gamepad_msg_test.py` checks that every call's English equals the file's text, ids
+  are unique, translations keep the English printf conversions (110 is a format, `%s`), and the
+  glue passes no bare literal to `displayMonitorAddMessage` / `showDialogBox`.
 
 ## Item description box
 
