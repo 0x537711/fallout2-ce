@@ -64,6 +64,9 @@ bool gamepadAdapterPointerOwned();
 void gamepadAdapterNoteHexPreview(int tile, const char* apText);
 // X01: the player starts an attack on `defender` (combat.cc _combat_attack; any input route).
 void gamepadAdapterNoteAttack(Object* defender, int hitLocation);
+// Player-visible glue text: entry `id` of game\gamepad.msg in the game's language (English
+// merged in for missing ids), else `english`, the text compiled in. Loaded on the first call.
+const char* gamepadAdapterText(int id, const char* english);
 
 #else
 
@@ -87,6 +90,7 @@ inline bool gamepadAdapterCursorSuppressed() { return false; }
 inline bool gamepadAdapterPointerOwned() { return false; }
 inline void gamepadAdapterNoteHexPreview(int, const char*) {}
 inline void gamepadAdapterNoteAttack(Object*, int) {}
+inline const char* gamepadAdapterText(int, const char* english) { return english; }
 
 #endif
 

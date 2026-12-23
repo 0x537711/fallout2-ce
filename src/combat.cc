@@ -6076,8 +6076,9 @@ static void combatAttackThis(Object* target, bool forceAim)
 
     if (forceAim && !aiming) {
         if (!critterCanAim(gDude, hitMode)) {
-            // No message in combat.msg says this; the item bar simply skips aimed modes.
-            displayMonitorAddMessage("You cannot aim this attack.");
+            // No game message says this (the item bar simply skips aimed modes), so the text is
+            // ours: id 100 in gamepad.msg.
+            displayMonitorAddMessage(gamepadAdapterText(100, "You cannot aim this attack."));
             return;
         }
         aiming = true;

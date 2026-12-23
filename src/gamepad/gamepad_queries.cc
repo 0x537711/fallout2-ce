@@ -435,8 +435,8 @@ int gamepadPerform(void*, const fgp_command* cmd)
         if (strcmp(kActions[cmd->arg].name, "quickload_ask") == 0) {
             // A native Yes/No box (dbox.cc; Escape and B answer No), run here at the safe point
             // like the engine's own hotkeys run their screens from gameHandleKey.
-            const char* body[] = { "Unsaved progress is lost." };
-            if (showDialogBox("Load quick save?", body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 1) {
+            const char* body[] = { gamepadAdapterText(201, "Unsaved progress is lost.") };
+            if (showDialogBox(gamepadAdapterText(200, "Load quick save?"), body, 1, 169, 116, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons) == 1) {
                 enqueueInputEvent(KEY_F7);
             }
             return 1;
