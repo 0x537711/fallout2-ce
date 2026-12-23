@@ -32,6 +32,10 @@ namespace {
     fgp_ctx* gCtx = nullptr;
     bool gInTick = false;
 
+    // T1.1: presents seen by the adapter (query_int "frames.presented"). Its own counter:
+    // svga.cc's framesPresented resets every second for the FPS display.
+    int32_t gPresentCount = 0;
+
     // Text field announced by gamepadAdapterTextField for the next beginTextInput.
     fgp_rect gTextField {};
     int gTextFieldMaxLength = 0;
@@ -317,8 +321,15 @@ bool gamepadAdapterPointerPosition(int* x, int* y)
     return true;
 }
 
+int32_t gamepadPresentCount()
+{
+    return gPresentCount;
+}
+
 void gamepadAdapterRenderOverlay(SDL_Renderer* renderer)
 {
+    // Called once per present (svga.cc renderFrame, before SDL_RenderPresent).
+    gPresentCount = static_cast<int32_t>((static_cast<uint32_t>(gPresentCount) + 1u) & 0x7fffffffu);
     if (gCtx == nullptr || renderer == nullptr) {
         return;
     }

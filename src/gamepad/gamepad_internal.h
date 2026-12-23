@@ -22,6 +22,8 @@ namespace fallout {
 
 // The library context, or nullptr when the layer failed to start.
 fgp_ctx* gamepadContext();
+// Presents so far (gamepadAdapterRenderOverlay runs once per present); query "frames.presented".
+int32_t gamepadPresentCount();
 
 // ---- gamepad_queries.cc: state, keys, actions, named queries ----
 void gamepadRegisterConditions(fgp_ctx* ctx);
