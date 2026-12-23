@@ -45,6 +45,7 @@ cmake --build build -j$(nproc)
 | 11 | `svga.cc` `renderFrame()` before `SDL_RenderPresent` | `gamepadAdapterRenderOverlay` (overlay + PNG captures) |
 | 11a | `svga.cc` `destroyRenderer()` before `SDL_DestroyRenderer` | `gamepadAdapterRendererDestroying` → `fgp_sdl2_render_reset` (the overlay's textures die with the renderer; window size changes and device resets rebuild it, often at the same address) |
 | 12-14 | `main.cc` game loop, `combat.cc` `_combat_input()`, `worldmap.cc` `wmWorldMapFunc()` | `gamepadAdapterSafePoint(kGamepadPhase*)` |
+| 14a | `combat.cc` `_combat_turn()`, right before and after the player's `_combat_input()` | `gamepadAdapterPlayerTurn(begin)` → `fgp_notify(FGP_N_PLAYER_TURN_BEGIN / _END)` (B3). The library ticks only inside `_combat_input` (from `inputGetInput`), so no tick sees the other combatants' turns; these tell it where a turn ends and the next starts (camera recentre, focus re-pick, destination clear). Notification only: no engine state or rule changes. |
 
 Harness-only host action `window_cycle` (`gamepadHarnessWindowCycle`): steps the window through
 fullscreen (desktop), windowed 1:1, fullscreen, windowed 2:1, ...; each step is a window size change,

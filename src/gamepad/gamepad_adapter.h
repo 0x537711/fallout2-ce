@@ -50,6 +50,9 @@ void gamepadAdapterRenderOverlay(SDL_Renderer* renderer);
 void gamepadAdapterRendererDestroying();
 void gamepadAdapterSafePoint(int phase);
 void gamepadAdapterMapChanged();
+// B3: the player's combat turn starts taking input (begin) or has stopped (end). combat.cc
+// _combat_turn, around _combat_input(). Only tells the library; changes nothing in the engine.
+void gamepadAdapterPlayerTurn(bool begin);
 void gamepadAdapterScreenEnter(const char* tag);
 void gamepadAdapterScreenLeave(const char* tag);
 // FGP_API_VERSION of the linked library (0 when the layer is compiled out).
@@ -87,6 +90,7 @@ inline void gamepadAdapterRenderOverlay(SDL_Renderer*) {}
 inline void gamepadAdapterRendererDestroying() {}
 inline void gamepadAdapterSafePoint(int) {}
 inline void gamepadAdapterMapChanged() {}
+inline void gamepadAdapterPlayerTurn(bool) {}
 inline void gamepadAdapterScreenEnter(const char*) {}
 inline void gamepadAdapterScreenLeave(const char*) {}
 inline uint32_t gamepadAdapterApiVersion() { return 0; }
