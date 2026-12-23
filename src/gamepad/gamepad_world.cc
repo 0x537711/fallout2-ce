@@ -72,6 +72,17 @@ static struct {
     int confirmed = -1; // the answer: 1 yes, 0 no, -1 not asked
     int result = 0;
 } gLastAttackCmd;
+// T3.2: the last Approach (the action wheel's down-right wedge): what was predicted, what ran.
+static struct {
+    int count = 0;
+    int tile = -1; // the target's tile, passed to dudeMoveToTile
+    int from = -1; // the player's tile before the move
+    int steps = -1; // dudeMoveGetLandingTile's prediction: hexes walked
+    int apPredicted = -1; // ... and the AP (not free move) spent
+    int apBefore = -1;
+    int run = 0; // 1 = run (the mouse's Shift / Running rule)
+    int result = 0; // dudeMoveToTile's return (0 = the move was registered)
+} gLastApproach;
 
 namespace {
 
@@ -877,6 +888,71 @@ namespace {
     // same verbs. The default action is tap A's (doInteract), so the up wedge and tap A agree.
 
     constexpr int kWheelInteract = 100; // command of the default-action entry
+    constexpr int kWheelApproach = 101; // T3.2: walk up to a critter in combat (a move-click on it)
+
+    // ---- approach (T3.2) ----
+    // A move-click on a critter's hex: animateMoveObjectToTile (animation.cc) takes the
+    // requireEmptyDest-0 path, drops the last hex and caps the walk at the click's AP budget, so the
+    // walk stops on the hex before the critter. These helpers only predict it with the engine's
+    // own preview routines; dudeMoveToTile runs it.
+
+    // The whole approach, ignoring the AP left: the hexes to the hex before `tile` along the
+    // engine path (the opening of dudeMoveGetLandingTile, animation.cc) and their AP after free
+    // move (the hex cursor's formula, game_mouse.cc gameMouseRefresh; gamepad_walk.cc query_path).
+    // False when there is no path or the player is already next to it.
+    bool approachReach(int tile, int* steps, int* ap)
+    {
+        if (gDude == nullptr || tile < 0) {
+            return false;
+        }
+        unsigned char rotations[kPathfinderMaxPathLength];
+        const int len = _make_path(gDude, gDude->tile, tile, rotations, 0);
+        const int n = _obj_blocking_at(gDude, tile, gDude->elevation) != nullptr ? len - 1 : len;
+        if (len <= 0 || n <= 0) {
+            return false;
+        }
+        *steps = n;
+        *ap = std::max(0, critterGetMovementPointCostAdjustedForCrippledLegs(gDude, n) - _combat_free_move);
+        return true;
+    }
+
+    // Where a move-click on `tile` stops now and the AP it spends: the mouse's landing routine
+    // with the click's budget (game_mouse.cc: AP + free move). -1 = the move would not start.
+    int approachLanding(int tile, int* steps, int* apSpent)
+    {
+        if (gDude == nullptr || tile < 0) {
+            return -1;
+        }
+        return dudeMoveGetLandingTile(tile, gDude->data.critter.combat.ap + _combat_free_move, steps, apSpent);
+    }
+
+    // The mouse's walk/run choice for a move-click (game_mouse.cc _gmouse_handle_event, the
+    // GAME_MOUSE_MODE_MOVE left-button-up branch): Shift inverts the Running preference. Only that
+    // choice is mirrored; sneak, the encumbered "overloaded" walk, crippled legs and missing run
+    // art stay in dudeRegisterMove / animationRegisterRunToTile. The mouse's click-twice-to-run
+    // (_dude_move's lastDestination) is not mirrored: one press is one click (T3.2 §7 Q4).
+    bool approachRunsLikeMouse()
+    {
+        const bool shift = gPressedPhysicalKeys[SDL_SCANCODE_LSHIFT] || gPressedPhysicalKeys[SDL_SCANCODE_RSHIFT];
+        return shift ? !settings.preferences.running : settings.preferences.running;
+    }
+
+    // Approach is offered on the player's combat turn, on a living critter other than the player,
+    // when a move-click on it would start now (this covers partial approaches; an adjacent critter
+    // gives no steps, so no landing).
+    bool approachOffered(Object* obj)
+    {
+        if (obj == nullptr || obj == gDude || gDude == nullptr || !isInCombat()
+            || (gCombatState & COMBAT_STATE_PLAYER_TURN) == 0) {
+            return false;
+        }
+        if (FrmId(obj).objectType() != OBJ_TYPE_CRITTER || critterIsDead(obj)) {
+            return false;
+        }
+        int steps = 0;
+        int ap = 0;
+        return approachLanding(obj->tile, &steps, &ap) != -1;
+    }
 
     // gameMouseLongPressUsesLootActionForCritter (game_mouse.cc, static there) without its check
     // that the engine's menu art has room for seven entries: the wheel always has room.
@@ -1054,6 +1130,10 @@ namespace {
             addItem(&out, FGP_RADIAL_ROTATE, "Rotate", GAME_MOUSE_ACTION_MENU_ITEM_ROTATE,
                 menuIcon(GAME_MOUSE_ACTION_MENU_ITEM_ROTATE));
         }
+        // T3.2: Approach, a move-click on the critter (not an engine menu verb).
+        if (approachOffered(obj)) {
+            addItem(&out, FGP_RADIAL_APPROACH, "Approach", kWheelApproach, static_cast<int>(InterfaceFrameId::ActionMove));
+        }
         return out;
     }
 
@@ -1063,6 +1143,29 @@ namespace {
         switch (verb) {
         case kWheelInteract:
             return doInteract(obj, kind);
+        case kWheelApproach: {
+            // T3.2: what a mouse move-click on the critter's hex does (game_mouse.cc), through our
+            // glue dudeMoveToTile (animation.cc): the same AP + free-move budget, check and
+            // registration; the engine stops on the hex before the critter and spends AP per hex.
+            // Divergence: dudeMoveToTile keeps the path if a later hex becomes blocked mid-move
+            // (the mouse re-paths); on the player's own turn nothing else moves.
+            if (!approachOffered(obj)) {
+                return false;
+            }
+            int steps = -1;
+            int apSpent = -1;
+            approachLanding(obj->tile, &steps, &apSpent);
+            const bool run = approachRunsLikeMouse();
+            gLastApproach.count++;
+            gLastApproach.tile = obj->tile;
+            gLastApproach.from = gDude->tile;
+            gLastApproach.steps = steps;
+            gLastApproach.apPredicted = apSpent;
+            gLastApproach.apBefore = gDude->data.critter.combat.ap;
+            gLastApproach.run = run ? 1 : 0;
+            gLastApproach.result = dudeMoveToTile(obj->tile, run);
+            return gLastApproach.result == 0;
+        }
         case GAME_MOUSE_ACTION_MENU_ITEM_LOOK:
             if (objectExamine(gDude, obj) == -1) {
                 objectLookAt(gDude, obj);
@@ -1475,8 +1578,13 @@ void gamepadWorldHostJson(std::string* s)
             critter && gLastAttack.hpFirst >= 0 ? gLastAttack.hpFirst - hp : 0,
             critter && critterIsDead(target) ? "true" : "false", gLastAttack.hitLocation);
         s->append(buf);
-        snprintf(buf, sizeof(buf), "\"cmd\": {\"count\": %d, \"aimed\": %d, \"confirm\": %d, \"confirmed\": %d, \"result\": %d}},\n",
+        snprintf(buf, sizeof(buf), "\"cmd\": {\"count\": %d, \"aimed\": %d, \"confirm\": %d, \"confirmed\": %d, \"result\": %d}, ",
             gLastAttackCmd.count, gLastAttackCmd.aimed, gLastAttackCmd.confirm, gLastAttackCmd.confirmed, gLastAttackCmd.result);
+        s->append(buf);
+        // T3.2: the last Approach.
+        snprintf(buf, sizeof(buf), "\"approach\": {\"count\": %d, \"tile\": %d, \"from\": %d, \"steps\": %d, \"ap_predicted\": %d, \"ap_before\": %d, \"run\": %d, \"result\": %d}},\n",
+            gLastApproach.count, gLastApproach.tile, gLastApproach.from, gLastApproach.steps, gLastApproach.apPredicted,
+            gLastApproach.apBefore, gLastApproach.run, gLastApproach.result);
         s->append(buf);
     }
     const bool active = worldActive();
@@ -1515,6 +1623,41 @@ void gamepadAdapterNoteHexPreview(int tile, const char* apText)
     gHexPreviewTile = tile;
     snprintf(gHexPreviewText, sizeof(gHexPreviewText), "%s", apText != nullptr ? apText : "");
     gHexPreviews++;
+}
+
+// T3.2: the reach queries for the target panel (query_int, arg = the target's tile). Pure reads.
+// combat.approach.steps / .ap: the whole approach (approachReach); .landing_steps / .landing_ap:
+// what a press walks now (approachLanding); -1 when there is none or outside combat.
+// combat.melee_mode: 1 when the current hit mode attacks in melee or unarmed (arg ignored).
+bool gamepadApproachQueryInt(const char* name, int32_t arg, int32_t* out)
+{
+    const bool reach = strcmp(name, "combat.approach.steps") == 0 || strcmp(name, "combat.approach.ap") == 0;
+    const bool landing = strcmp(name, "combat.approach.landing_steps") == 0
+        || strcmp(name, "combat.approach.landing_ap") == 0;
+    if (reach || landing) {
+        int steps = -1;
+        int ap = -1;
+        bool ok = false;
+        if (isInCombat() && gDude != nullptr) {
+            ok = reach ? approachReach(arg, &steps, &ap) : approachLanding(arg, &steps, &ap) != -1;
+        }
+        const bool wantSteps = strcmp(name, "combat.approach.steps") == 0
+            || strcmp(name, "combat.approach.landing_steps") == 0;
+        *out = ok ? (wantSteps ? steps : ap) : -1;
+        return true;
+    }
+    if (strcmp(name, "combat.melee_mode") == 0) {
+        HitMode hitMode;
+        bool aiming;
+        if (gDude == nullptr || interfaceGetCurrentHitMode(&hitMode, &aiming) != 0) {
+            *out = -1;
+            return true;
+        }
+        const AttackType type = weaponGetAttackTypeForHitMode(critterGetWeaponForHitMode(gDude, hitMode), hitMode);
+        *out = type == ATTACK_TYPE_MELEE || type == ATTACK_TYPE_UNARMED ? 1 : 0;
+        return true;
+    }
+    return false;
 }
 
 } // namespace fallout
