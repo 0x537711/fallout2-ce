@@ -3259,6 +3259,10 @@ void _combat_turn_run()
     while (_combat_turn_running > 0) {
         _process_bk();
 
+        // Gamepad (F1): the library ticks while the other combatants act (bindings, overlay);
+        // the player's own turn is skipped. Only the map edge scroll can act, as with the mouse.
+        gamepadAdapterCombatWaitTick();
+
         scheduler.finishUpdate();
     }
 }
@@ -3543,6 +3547,7 @@ static void waitForGorisAnimation(Object* critter)
 {
     while (animationIsBusy(critter)) {
         _process_bk();
+        gamepadAdapterCombatWaitTick(); // Gamepad (F1), as in _combat_turn_run
         scheduler.finishUpdate();
     }
 }

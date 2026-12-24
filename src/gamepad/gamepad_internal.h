@@ -25,6 +25,25 @@ fgp_ctx* gamepadContext();
 // Presents so far (gamepadAdapterRenderOverlay runs once per present); query "frames.presented".
 int32_t gamepadPresentCount();
 
+// F1: the enemy-turn tick (gamepadAdapterCombatWaitTick). host JSON "combat.wait".
+struct GamepadWaitStats {
+    int ticks; // library ticks run from the enemy-turn wait loops
+    int safePoints; // FGP_PHASE_COMBAT_WAIT safe points run
+    int frames; // presents in combat outside the player's input loop
+    int scrolls; // map scrolls performed in an enemy turn
+    int refused; // commands refused in an enemy turn (anything but an allowed scroll)
+    int keysDropped; // inject_key calls dropped in an enemy turn
+    int turnTicks; // for comparison: library ticks inside the player's input loop
+    int turnFrames; // and presents there
+};
+const GamepadWaitStats& gamepadWaitStats();
+// True while an enemy-turn tick or its safe point runs: perform and inject_key are restricted.
+bool gamepadInCombatWait();
+// Counters for gamepad_queries.cc.
+void gamepadNoteWaitRefused();
+void gamepadNoteWaitScroll();
+void gamepadNoteWaitKeyDropped();
+
 // ---- gamepad_queries.cc: state, keys, actions, named queries ----
 void gamepadRegisterConditions(fgp_ctx* ctx);
 void gamepadGetState(void* u, fgp_host_state* out);
