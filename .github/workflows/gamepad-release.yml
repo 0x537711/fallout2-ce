@@ -71,6 +71,7 @@ jobs:
           cp out/build/linux-${{ matrix.arch }}-release/fallout2-ce "out/dist/$name/fallout2-ce"
           objcopy --strip-all "out/dist/$name/fallout2-ce"
           cp out/dist/ce.dat "out/dist/$name/ce.dat"
+          cp out/build/linux-${{ matrix.arch }}-release/gamecontrollerdb.bundled.txt "out/dist/$name/gamecontrollerdb.bundled.txt"
           cp files/fallout2.cfg "out/dist/$name/EXAMPLE_fallout2.cfg"
           cp LICENSE.md "out/dist/$name/LICENSE.md"
           cp GAMEPAD-LICENSE.md "out/dist/$name/GAMEPAD-LICENSE.md"
@@ -81,6 +82,7 @@ jobs:
           cp "$gp/third_party/cjson/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-cJSON"
           cp "$gp/third_party/stb/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-stb_truetype"
           cp "$gp/third_party/gofont/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-Go-fonts"
+          cp "$gp/third_party/sdl_gamecontrollerdb/LICENSE" "out/dist/$name/third-party-licenses/LICENSE-SDL_GameControllerDB"
           tar -czvf "out/dist/$name.tar.gz" -C out/dist "$name"
 
       - name: Upload
@@ -113,12 +115,15 @@ jobs:
           Fallout 2 Community Edition with native controller support
           ([fallout-gamepad](https://github.com/0x537711/fallout-gamepad)). Linux builds for x64 and arm64.
 
-          No game data is included. Extract the archive and copy `fallout2-ce` and `ce.dat` into your
-          Fallout 2 install (the folder with `master.dat` and `critter.dat`), then run `./fallout2-ce`
-          from there. For Fallout 1, use a Fallout 2 install with
+          No game data is included. Extract the archive and copy `fallout2-ce`, `ce.dat` and
+          `gamecontrollerdb.bundled.txt` into your Fallout 2 install (the folder with `master.dat` and
+          `critter.dat`), then run `./fallout2-ce` from there. For Fallout 1, use a Fallout 2 install with
           [Fallout 1in2](https://github.com/rotators/Fo1in2) applied.
 
-          Plug in any SDL-supported controller (Xbox, PlayStation, Steam Deck). Mouse and keyboard keep
+          Plug in any SDL-supported controller (Xbox, PlayStation, Steam Deck). Pads SDL doesn't know are
+          looked up in `gamecontrollerdb.bundled.txt`, a copy of the community
+          [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) (zlib licence). Your own
+          mapping lines go in a `gamecontrollerdb.txt` in the same folder. Mouse and keyboard keep
           working alongside it. Needs SDL2 (`libsdl2-2.0-0` on Debian/Ubuntu); most desktops and the
           Steam Deck already have it.
 
