@@ -20,6 +20,7 @@
 #include "endgame.h"
 #include "game.h"
 #include "game_mouse.h"
+#include "gamepad/gamepad_adapter.h"
 #include "game_sound.h"
 #include "geometry.h"
 #include "input.h"
@@ -2338,6 +2339,9 @@ static void interfaceRenderCounterAnimationStep(unsigned char* src, unsigned cha
     }
 
     windowRefreshRect(gInterfaceBarWindow, numbersRect);
+    // Gamepad (F1): the HP/AC counters animate between and during the other combatants' turns;
+    // the library ticks per step (it does nothing on the player's turn or outside combat).
+    gamepadAdapterCombatWaitTick();
     scheduler.presentNow();
     inputBlockForTocks(delayMs);
 }
@@ -2437,6 +2441,7 @@ static void interfaceRenderCounter(int x, int y, int previousValue, int value, i
                 _mouse_info();
                 gameMouseRefresh();
                 windowRefreshRect(gInterfaceBarWindow, &numbersRect);
+                gamepadAdapterCombatWaitTick(); // Gamepad (F1), as in the step above
                 scheduler.presentNow();
                 inputBlockForTocks(delay);
             }

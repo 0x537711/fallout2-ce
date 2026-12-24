@@ -16,6 +16,7 @@
 #include <fallout_gamepad/fallout_gamepad.h>
 #include <fallout_gamepad/fallout_gamepad_sdl2.h>
 
+#include "../combat.h"
 #include "../debug.h"
 #include "../dinput.h"
 #include "../game.h"
@@ -42,6 +43,12 @@ namespace {
     // T1.1: presents seen by the adapter (query_int "frames.presented"). Its own counter:
     // svga.cc's framesPresented resets every second for the FPS display.
     int32_t gPresentCount = 0;
+
+    // F1: between gamepadAdapterPlayerTurn(true) and (false), the player's input loop ticks the
+    // library from inputGetInput; the enemy-turn tick stays out of it.
+    bool gInPlayerTurn = false;
+    bool gInCombatWait = false;
+    GamepadWaitStats gWaitStats {};
 
     // Text field announced by gamepadAdapterTextField for the next beginTextInput.
     fgp_rect gTextField {};
@@ -250,6 +257,9 @@ void gamepadAdapterTick()
         return;
     }
     gInTick = true;
+    if (gInPlayerTurn) {
+        gWaitStats.turnTicks++;
+    }
     fgp_sdl2_update(gCtx);
     fgp_tick(gCtx, nowMicros());
     gInTick = false;
@@ -360,6 +370,11 @@ void gamepadAdapterRenderOverlay(SDL_Renderer* renderer)
 {
     // Called once per present (svga.cc renderFrame, before SDL_RenderPresent).
     gPresentCount = static_cast<int32_t>((static_cast<uint32_t>(gPresentCount) + 1u) & 0x7fffffffu);
+    if (gInPlayerTurn) {
+        gWaitStats.turnFrames++;
+    } else if (isInCombat()) {
+        gWaitStats.frames++;
+    }
     if (gCtx == nullptr || renderer == nullptr) {
         return;
     }
@@ -393,11 +408,58 @@ void gamepadAdapterMapChanged()
 
 void gamepadAdapterPlayerTurn(bool begin)
 {
-    // No tick runs during the other combatants' turns (the library ticks from inputGetInput,
-    // which combat calls only in _combat_input), so the library learns the turn boundaries here.
+    // The library ticks from inputGetInput, which combat calls only in _combat_input; in the
+    // other combatants' turns only gamepadAdapterCombatWaitTick ticks it, and only while they
+    // animate. So the library learns the turn boundaries here, tick or not.
+    gInPlayerTurn = begin;
     if (gCtx != nullptr) {
         fgp_notify(gCtx, begin ? FGP_N_PLAYER_TURN_BEGIN : FGP_N_PLAYER_TURN_END, 0, nullptr);
     }
+}
+
+void gamepadAdapterCombatWaitTick()
+{
+    // combat.cc _combat_turn_run / waitForGorisAnimation, once per frame: the other combatants'
+    // animations. The player's own turn (its attacks run _combat_turn_run too) is left alone.
+    if (gCtx == nullptr || gInTick || gInCombatWait || gInPlayerTurn || !isInCombat()) {
+        return;
+    }
+    gInCombatWait = true;
+    gWaitStats.ticks++;
+    gamepadAdapterTick();
+#if FGP_API_VERSION >= 4
+    // A library older than API version 4 has no such phase (it would log and ignore it).
+    if (gCtx != nullptr && fgp_api_version() >= 4) {
+        gWaitStats.safePoints++;
+        fgp_safe_point(gCtx, FGP_PHASE_COMBAT_WAIT);
+    }
+#endif
+    gInCombatWait = false;
+}
+
+bool gamepadInCombatWait()
+{
+    return gInCombatWait;
+}
+
+const GamepadWaitStats& gamepadWaitStats()
+{
+    return gWaitStats;
+}
+
+void gamepadNoteWaitRefused()
+{
+    gWaitStats.refused++;
+}
+
+void gamepadNoteWaitScroll()
+{
+    gWaitStats.scrolls++;
+}
+
+void gamepadNoteWaitKeyDropped()
+{
+    gWaitStats.keysDropped++;
 }
 
 // Screen tags nest (a dialog box over the character editor); the innermost one wins.

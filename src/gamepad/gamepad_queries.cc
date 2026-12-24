@@ -413,6 +413,14 @@ void gamepadInjectKey(void*, int32_t key, int32_t down)
 {
     // The engine's input queue holds logical key presses only; a release has no equivalent.
     // enqueueInputEvent works while unfocused (SDL keyboard events are ignored then).
+    if (gamepadInCombatWait()) {
+        // F1: the other combatants' turn. The engine disables the keyboard then (gameUiDisable
+        // in combat.cc _combat_turn) and reads no input queue until the player's turn.
+        if (down) {
+            gamepadNoteWaitKeyDropped();
+        }
+        return;
+    }
     if (down) {
         enqueueInputEvent(key);
     }
@@ -421,6 +429,21 @@ void gamepadInjectKey(void*, int32_t key, int32_t down)
 int gamepadPerform(void*, const fgp_command* cmd)
 {
     if (cmd == nullptr) {
+        return 0;
+    }
+    if (gamepadInCombatWait()) {
+        // F1: the other combatants' turn. Only what the mouse can do then: the map edge scroll,
+        // while the engine keeps it on (gameUiDisable(1) at the end of the player's turn,
+        // _gmouse_enable_scrolling at combat start; game_mouse.cc gameMouseRefresh).
+        if (cmd->type == FGP_CMD_SCROLL_MAP && gmouse_scrolling_is_enabled()) {
+            const int ok = gamepadCameraPerform(cmd);
+            if (ok) {
+                gamepadNoteWaitScroll();
+            }
+            return ok;
+        }
+        gamepadNoteWaitRefused();
+        debugPrint("[fgp] command %d refused: not the player's turn\n", cmd->type);
         return 0;
     }
     switch (cmd->type) {

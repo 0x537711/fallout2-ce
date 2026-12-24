@@ -1578,6 +1578,12 @@ void gamepadWorldHostJson(std::string* s)
             critter && gLastAttack.hpFirst >= 0 ? gLastAttack.hpFirst - hp : 0,
             critter && critterIsDead(target) ? "true" : "false", gLastAttack.hitLocation);
         s->append(buf);
+        // F1: the enemy-turn tick (gamepadAdapterCombatWaitTick).
+        const GamepadWaitStats& w = gamepadWaitStats();
+        snprintf(buf, sizeof(buf), "\"wait\": {\"active\": %s, \"ticks\": %d, \"safe_points\": %d, \"frames\": %d, \"scrolls\": %d, \"refused\": %d, \"keys_dropped\": %d, \"turn_ticks\": %d, \"turn_frames\": %d}, ",
+            gamepadInCombatWait() ? "true" : "false", w.ticks, w.safePoints, w.frames, w.scrolls, w.refused, w.keysDropped,
+            w.turnTicks, w.turnFrames);
+        s->append(buf);
         snprintf(buf, sizeof(buf), "\"cmd\": {\"count\": %d, \"aimed\": %d, \"confirm\": %d, \"confirmed\": %d, \"result\": %d}, ",
             gLastAttackCmd.count, gLastAttackCmd.aimed, gLastAttackCmd.confirm, gLastAttackCmd.confirmed, gLastAttackCmd.result);
         s->append(buf);

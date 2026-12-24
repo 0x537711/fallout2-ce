@@ -26,6 +26,7 @@ enum GamepadPhase : int {
     kGamepadPhaseWorld = 1,
     kGamepadPhaseCombatTurn = 2,
     kGamepadPhaseWorldmap = 4,
+    kGamepadPhaseCombatWait = 8, // F1: the other combatants' turns (library API version 4)
 };
 
 #if FALLOUT_GAMEPAD
@@ -53,6 +54,13 @@ void gamepadAdapterMapChanged();
 // B3: the player's combat turn starts taking input (begin) or has stopped (end). combat.cc
 // _combat_turn, around _combat_input(). Only tells the library; changes nothing in the engine.
 void gamepadAdapterPlayerTurn(bool begin);
+// F1: one library tick while the other combatants act (combat.cc _combat_turn_run and the Goris
+// wait loop, once per frame). Does nothing outside combat, inside a tick, or inside the player's
+// input loop (between gamepadAdapterPlayerTurn(true) and (false)), which keeps ticking from
+// inputGetInput as before. After the tick it runs the library's FGP_PHASE_COMBAT_WAIT safe point,
+// where only a map scroll may run, and only while the engine's own edge scroll is on (the mouse's
+// edge scroll in an enemy turn); keys are dropped (the keyboard is disabled then).
+void gamepadAdapterCombatWaitTick();
 void gamepadAdapterScreenEnter(const char* tag);
 void gamepadAdapterScreenLeave(const char* tag);
 // FGP_API_VERSION of the linked library (0 when the layer is compiled out).
@@ -91,6 +99,7 @@ inline void gamepadAdapterRendererDestroying() {}
 inline void gamepadAdapterSafePoint(int) {}
 inline void gamepadAdapterMapChanged() {}
 inline void gamepadAdapterPlayerTurn(bool) {}
+inline void gamepadAdapterCombatWaitTick() {}
 inline void gamepadAdapterScreenEnter(const char*) {}
 inline void gamepadAdapterScreenLeave(const char*) {}
 inline uint32_t gamepadAdapterApiVersion() { return 0; }
