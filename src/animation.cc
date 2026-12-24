@@ -181,6 +181,16 @@ typedef enum AnimationSadFlags {
     // limits, or undo a stop). Set on moves from dudeMoveToTile and on a move shortened by
     // animationStopAtNextTile.
     ANIM_SAD_KEEP_PATH = 0x100,
+
+    // Gamepad: the move was registered by dudeMoveToTile (set together with KEEP_PATH there, but
+    // unlike KEEP_PATH never by animationStopAtNextTile). Only such a move can be continued.
+    ANIM_SAD_PAD_MOVE = 0x200,
+
+    // Gamepad seamless re-issue (T3.1): the move replaces a running pad move whose end skipped
+    // its stand (ANIM_SEQ_NO_STAND); its first step starts from that move's visual state
+    // (gDudeContinue) instead of the hex centre and frame 0. Set only by dudeMoveToTile with
+    // seamless = true.
+    ANIM_SAD_CONTINUE = 0x400,
 } AnimationSadFlags;
 
 typedef struct AnimationDescription {
@@ -360,6 +370,41 @@ static int gAnimationCurrentSad = 0;
 // Destination of the dudeMoveToTile move being registered: its path move gets
 // ANIM_SAD_KEEP_PATH when it starts. -1 = none.
 static int gDudeKeepPathTile = -1;
+
+// Seamless re-issue (T3.1). Destination of the dudeMoveToTile move being registered whose path
+// move gets ANIM_SAD_CONTINUE; -1 = none.
+static int gDudeContinueTile = -1;
+
+// The visual state of the pad move a seamless re-issue ended, taken right before the clear. Read
+// by the ANIM_SAD_CONTINUE move's first step (_object_move), then dropped.
+struct DudeContinueState {
+    bool valid = false;
+    int tile = -1;
+    int elevation = 0;
+    int rotation = 0;
+    int x = 0;
+    int y = 0;
+    int frame = 0;
+    unsigned int animationTimestamp = 0;
+};
+static DudeContinueState gDudeContinue;
+
+static DudeSeamlessStats gDudeSeamlessStats;
+
+// A first step with a new heading within this many px of the hex centre (sub-hex offset, each
+// axis) counts as a turn at the centre, further away as a mid-hex snap (dudeSeamlessStats). A
+// measurement tolerance, not a feel value; both are placed as the vanilla start places them.
+static constexpr int kSeamlessCentrePx = 4;
+
+// How the first step of an ANIM_SAD_CONTINUE move starts (_object_move).
+enum ContinueMode {
+    CONTINUE_NONE,
+    CONTINUE_SAME_HEADING,
+    CONTINUE_NEW_HEADING,
+};
+
+static int findPathMoveSad(Object* obj, int requiredFlags);
+static void dudeSeamlessFallbackStand();
 
 // 0x51071C curr_anim_set
 static int gAnimationSequenceCurrentIndex = -1;
@@ -2489,8 +2534,16 @@ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int
     }
 
     if (obj == gDude && tile == gDudeKeepPathTile) {
-        gAnimationSads[index].flags |= ANIM_SAD_KEEP_PATH;
+        gAnimationSads[index].flags |= ANIM_SAD_KEEP_PATH | ANIM_SAD_PAD_MOVE;
         gDudeKeepPathTile = -1;
+    }
+
+    if (obj == gDude && tile == gDudeContinueTile) {
+        // The frame cadence carries on: the first step comes when the ended move's next frame
+        // was due, not at the next ticker.
+        gAnimationSads[index].flags |= ANIM_SAD_CONTINUE;
+        gAnimationSads[index].animationTimestamp = gDudeContinue.animationTimestamp;
+        gDudeContinueTile = -1;
     }
 
     if (_obj_blocking_at(obj, tile, elev)) {
@@ -2675,7 +2728,61 @@ static void _object_move(int index)
     Rect dirtyRect;
     Rect tempRect;
 
-    if (sad->step == SAD_INIT) {
+    // Seamless re-issue (T3.1): how the first step of an ANIM_SAD_CONTINUE move starts.
+    ContinueMode continueMode = CONTINUE_NONE;
+    if (sad->step == SAD_INIT && (sad->flags & ANIM_SAD_CONTINUE) != 0) {
+        if (gDudeContinue.valid && object == gDude && object->tile == gDudeContinue.tile && object->elevation == gDudeContinue.elevation) {
+            if (sad->rotations[0] == gDudeContinue.rotation) {
+                continueMode = CONTINUE_SAME_HEADING;
+                gDudeSeamlessStats.continued++;
+            } else {
+                continueMode = CONTINUE_NEW_HEADING;
+                if (abs(object->x) <= kSeamlessCentrePx && abs(object->y) <= kSeamlessCentrePx) {
+                    gDudeSeamlessStats.turned++;
+                } else {
+                    gDudeSeamlessStats.snapped++;
+                }
+            }
+        } else {
+            gDudeSeamlessStats.lost++;
+        }
+        gDudeContinue.valid = false;
+    }
+
+    if (continueMode != CONTINUE_NONE) {
+        // The ended move left the sprite as it was (no stand). Same heading: keep the tile, the
+        // sub-hex offset and the rotation. New heading: the hex centre and the new rotation, as
+        // the vanilla start below (at a hex centre only the few px left go; mid-hex this is the
+        // vanilla snap). Either way the art is the new move's (the engine's walk or run) at the
+        // frame index reached, and this step is an ordinary step from there: no frame 0 restart.
+        if (continueMode == CONTINUE_NEW_HEADING) {
+            objectSetLocation(object, object->tile, object->elevation, &dirtyRect);
+            objectSetRotation(object, static_cast<Rotation>(sad->rotations[0]), &tempRect);
+            rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+        } else {
+            objectGetRect(object, &dirtyRect);
+        }
+
+        const FrmId fid = FrmId(object, sad->anim, object->rotation + 1);
+        objectSetFrmId(object, fid, &tempRect);
+        rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+
+        int frame = 0;
+        CacheEntry* continueArtHandle;
+        Art* continueArt = artLock(fid, &continueArtHandle);
+        if (continueArt != nullptr) {
+            const int frameCount = artGetFrameCount(continueArt);
+            frame = frameCount > 0 ? gDudeContinue.frame % frameCount : 0;
+            artUnlock(continueArtHandle);
+        }
+        objectSetFrame(object, frame, &tempRect);
+        rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+
+        sad->step = 0;
+
+        objectSetNextFrame(object, &tempRect);
+        rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+    } else if (sad->step == SAD_INIT) {
         objectSetLocation(object, object->tile, object->elevation, &dirtyRect);
 
         objectSetFrame(object, 0, &tempRect);
@@ -3245,6 +3352,8 @@ int _dude_move(int actionPoints)
     static int lastDestination = -2;
 
     gDudeKeepPathTile = -1; // a click move re-paths as always
+    gDudeContinueTile = -1; // and never continues a pad move (T3.1)
+    gDudeContinue.valid = false;
 
     int availableActionPoints = actionPoints;
     int tile = _check_move(&actionPoints);
@@ -3267,6 +3376,8 @@ int _dude_move(int actionPoints)
 int _dude_run(int actionPoints)
 {
     gDudeKeepPathTile = -1; // a click move re-paths as always
+    gDudeContinueTile = -1; // and never continues a pad move (T3.1)
+    gDudeContinue.valid = false;
 
     int tile = _check_move(&actionPoints);
     if (tile == -1) {
@@ -3298,20 +3409,106 @@ static int dudeRegisterMove(int tile, int actionPoints, bool run)
 
 // A move click on `tile` (the _dude_move / _dude_run path) without the mouse and without the
 // click-twice-to-run rule: the caller picks walk or run. Used by the gamepad adapter.
-int dudeMoveToTile(int tile, bool run)
+//
+// seamless (T3.1, the gamepad's re-issue over its own running move): outside combat, with
+// interrupt_walk, the vanilla clear-and-register sequence runs unchanged, except that the clear
+// ends the running pad move without _dude_stand (the engine's own ANIM_SEQ_NO_STAND) and the new
+// move's first step starts from the old one's visual state (ANIM_SAD_CONTINUE, _object_move).
+// Walk or run, the overloaded message, the sneak cancel, AP, doors and blockers are decided by the
+// same code as for a plain call. When no new move starts after the old one ended, the player gets
+// the stand the clear would have given.
+int dudeMoveToTile(int tile, bool run, bool seamless)
 {
+    int continueSequence = -1;
+    // The snapshot of a continued move that has not taken its first step yet (still valid: the
+    // dude has not changed since).
+    const DudeContinueState unused = gDudeContinue;
+    gDudeContinue.valid = false;
+    gDudeContinueTile = -1;
+    if (seamless) {
+        gDudeSeamlessStats.requested++;
+        if (isInCombat()) {
+            gDudeSeamlessStats.ignoredCombat++;
+        } else if (settings.system.interrupt_walk) {
+            const int index = findPathMoveSad(gDude, ANIM_SAD_PAD_MOVE);
+            AnimationSad* sad = index != -1 ? &(gAnimationSads[index]) : nullptr;
+            if (sad != nullptr && sad->step >= 0) {
+                gDudeContinue.tile = gDude->tile;
+                gDudeContinue.elevation = gDude->elevation;
+                gDudeContinue.rotation = gDude->rotation;
+                gDudeContinue.x = gDude->x;
+                gDudeContinue.y = gDude->y;
+                gDudeContinue.frame = gDude->frame;
+                gDudeContinue.animationTimestamp = sad->animationTimestamp;
+                continueSequence = sad->animationSequenceIndex;
+            } else if (sad != nullptr && sad->step == SAD_INIT && (sad->flags & ANIM_SAD_CONTINUE) != 0 && unused.valid
+                && unused.tile == gDude->tile && unused.elevation == gDude->elevation) {
+                // A re-issue before the continued move's first step: continue from the same
+                // snapshot (its timestamp is the one the waiting move carries).
+                gDudeContinue = unused;
+                continueSequence = sad->animationSequenceIndex;
+                gDudeSeamlessStats.chained++;
+            } else {
+                gDudeSeamlessStats.noMove++;
+            }
+            if (continueSequence != -1) {
+                gDudeContinue.valid = false;
+                gAnimationSequences[continueSequence].flags |= ANIM_SEQ_NO_STAND;
+            }
+        }
+    }
+
     int actionPoints = isInCombat() ? _combat_free_move + gDude->data.critter.combat.ap : -1;
     tile = dudeCheckMoveToTile(tile, &actionPoints);
+
+    // Did the clear end the pad move? (_anim_set_end resets an ended sequence's flags, so a
+    // NO_STAND left on a sequence that still runs is ours and comes off again. Checked before
+    // the registration below, which may reuse the ended sequence's slot.)
+    bool continueEnded = false;
+    if (continueSequence != -1) {
+        AnimationSequence* sequence = &(gAnimationSequences[continueSequence]);
+        if (sequence->step == ANIM_COMPLETE) {
+            continueEnded = true;
+            gDudeContinue.valid = true;
+        } else {
+            sequence->flags &= ~ANIM_SEQ_NO_STAND;
+        }
+    }
+
     if (tile == -1) {
+        if (continueEnded) {
+            dudeSeamlessFallbackStand();
+        }
         return -1;
     }
 
     gDudeKeepPathTile = tile;
+    gDudeContinueTile = continueEnded ? tile : -1;
     const int rc = dudeRegisterMove(tile, actionPoints, run);
     if (rc != 0) {
         gDudeKeepPathTile = -1;
     }
+    if (continueEnded && gDudeContinueTile != -1) {
+        // No path move started (refused, no path, already there).
+        dudeSeamlessFallbackStand();
+    }
     return rc;
+}
+
+// The stand reg_anim_clear would have given the ended pad move (_anim_set_end).
+static void dudeSeamlessFallbackStand()
+{
+    gDudeContinueTile = -1;
+    gDudeContinue.valid = false;
+    gDudeSeamlessStats.fallbackStand++;
+    if (!critterIsProne(gDude)) {
+        _dude_stand(gDude, gDude->rotation, FrmId::Empty());
+    }
+}
+
+const DudeSeamlessStats& dudeSeamlessStats()
+{
+    return gDudeSeamlessStats;
 }
 
 // Ends `obj`'s path move when it enters the next tile, instead of cutting it off where it
@@ -3342,18 +3539,34 @@ int animationStopAtNextTile(Object* obj)
 // it is not making one.
 bool animationGetMoveProgress(Object* obj, int* stepsTaken, int* pathLength)
 {
+    const int index = findPathMoveSad(obj, 0);
+    if (index == -1) {
+        return false;
+    }
+
+    AnimationSad* sad = &(gAnimationSads[index]);
+    *stepsTaken = sad->step >= 0 ? sad->step : 0;
+    *pathLength = sad->length;
+    return true;
+}
+
+// The first active path move (not straight) of `obj` that has all of `requiredFlags`; -1 = none.
+static int findPathMoveSad(Object* obj, int requiredFlags)
+{
     for (int index = 0; index < gAnimationCurrentSad; index++) {
         AnimationSad* sad = &(gAnimationSads[index]);
         if (sad->obj != obj || sad->step == ANIM_COMPLETE || sad->length <= 0 || (sad->flags & ANIM_SAD_STRAIGHT) != 0) {
             continue;
         }
 
-        *stepsTaken = sad->step >= 0 ? sad->step : 0;
-        *pathLength = sad->length;
-        return true;
+        if ((sad->flags & requiredFlags) != requiredFlags) {
+            continue;
+        }
+
+        return index;
     }
 
-    return false;
+    return -1;
 }
 
 // 0x418168

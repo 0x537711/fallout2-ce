@@ -632,6 +632,14 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
         *out = settings.preferences.running ? 1 : 0;
         return 1;
     }
+    // T3.1: FGP_CMD_MOVE_TO_TILE understands FGP_MOVE_SEAMLESS (dudeMoveToTile's seamless
+    // re-issue, animation.cc). A capability, not a state; only with a library that has the bit.
+#if FGP_API_VERSION >= 3
+    if (strcmp(name, "move.seamless") == 0) {
+        *out = 1;
+        return 1;
+    }
+#endif
     // T1.1 motion trace (read-only). Off the hex map (gamepad_walk.cc hexMapActive: no dude, no
     // map, the world map up) the pose names are not answered.
     if (strcmp(name, "frames.presented") == 0) {

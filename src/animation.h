@@ -73,7 +73,24 @@ int dudeMoveGetReservedStepLimit(int actionPoints);
 int dudeMoveGetLandingTile(int tile, int actionPoints, int* stepsPtr, int* actionPointsSpentPtr);
 int _check_move(int* actionPointsPtr);
 int dudeCheckMoveToTile(int tile, int* actionPointsPtr);
-int dudeMoveToTile(int tile, bool run);
+// seamless (gamepad, T3.1): when the move replaces a running dudeMoveToTile move outside combat,
+// the old move ends without its stand and the new one carries on its walk cycle.
+int dudeMoveToTile(int tile, bool run, bool seamless = false);
+
+// Counters of the seamless re-issues (dudeMoveToTile with seamless = true), for the gamepad
+// harness. Measurement only.
+struct DudeSeamlessStats {
+    int requested = 0; // calls with seamless = true
+    int noMove = 0; // ... outside combat with no running pad move to continue (vanilla path)
+    int chained = 0; // ... over a continued move that had not taken its first step (same snapshot)
+    int continued = 0; // first steps that kept heading, sub-hex offset and frame
+    int turned = 0; // first steps that turned at a hex centre (<= 4 px), keeping the frame
+    int snapped = 0; // first steps that turned mid-hex: snapped to the centre as vanilla, frame kept
+    int lost = 0; // first steps of a continued move whose snapshot no longer matched: vanilla start
+    int fallbackStand = 0; // the old move ended but no new one started: the vanilla stand
+    int ignoredCombat = 0; // calls in combat (the vanilla path runs)
+};
+const DudeSeamlessStats& dudeSeamlessStats();
 int animationStopAtNextTile(Object* obj);
 bool animationGetMoveProgress(Object* obj, int* stepsTaken, int* pathLength);
 int _dude_move(int actionPoints);

@@ -126,6 +126,27 @@ them is answered off the hex map (the `hexMapActive` rule). `"frames.presented"`
 `gamepadAdapterRenderOverlay` calls, once per present (`svga.cc` `renderFrame`); its own counter,
 since `framesPresented` resets every second for the FPS display.
 
+Seamless re-issue (T3.1, library `walk.seamless`, API version 3): `MOVE_TO_TILE` reads `arg2` as
+`FGP_MOVE_*` bits (`FGP_MOVE_RUN` = the old 1) and calls `dudeMoveToTile(tile, run, seamless)`;
+`query_int "move.seamless"` = 1 is the capability. With `seamless`, outside combat and with
+`interrupt_walk`, `dudeMoveToTile` finds the running pad move (`ANIM_SAD_PAD_MOVE`, set only on
+`dudeMoveToTile` moves next to `ANIM_SAD_KEEP_PATH`), snapshots the dude's tile, offset, rotation,
+frame and frame timestamp, sets the engine's own `ANIM_SEQ_NO_STAND` on its sequence and runs the
+unchanged clear (`dudeCheckMoveToTile` → `reg_anim_clear`) and registration (`dudeRegisterMove`).
+The new path move gets `ANIM_SAD_CONTINUE` and the old move's frame timestamp; its first step in
+`_object_move` keeps tile, sub-hex offset and rotation when the heading is kept, and otherwise
+places the dude on the hex centre with the new rotation as the vanilla start does. Either way it
+takes the new move's art (the engine's walk or run) at the frame index reached (mod the frame
+count) and takes an ordinary step from there. Nothing below that changes (doors, `KEEP_PATH`,
+per-hex AP, spatial scripts). A `NO_STAND` left on a sequence the clear did not end comes off
+again; when the old move ended but no new path move started, the dude gets the stand the clear
+would have given (`_dude_stand`). In combat the argument is ignored. `_dude_move` / `_dude_run`
+reset the state. A re-issue before the continued move's first step continues from the same
+snapshot (`chained`). Host JSON `walk.seamless`: `requested`, `no_move` (no pad move running:
+vanilla), `chained`, `continued`, `turned` (new heading within 4 px of the centre), `snapped` (new heading mid-hex),
+`lost` (the snapshot no longer matched at the first step: vanilla start), `fallback_stand`,
+`ignored_combat`, `refused` (`dudeMoveToTile` returned non-zero).
+
 ## Camera commands (K01)
 
 `gamepad_camera.cc`: `FGP_CMD_SCROLL_MAP` (arg/arg2 = x/y steps of `mapScroll`'s size, 32 px and
