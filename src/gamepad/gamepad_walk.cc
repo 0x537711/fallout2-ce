@@ -70,15 +70,26 @@ namespace {
         return true;
     }
 
+    // FGP_PF_CAN_RUN: the pad may ask for a run.
     bool canRun()
     {
+#if FGP_API_VERSION >= 5
+        // F2: overloaded or with a crippled leg the pad asks for a run as the mouse's run click
+        // does, and the engine's own rules decide: animationRegisterRunToTile (animation.cc)
+        // walks a crippled leg, and walks an overloaded dude after reportOverloaded's "You are
+        // overloaded." The library marks the re-issues of one run engagement
+        // FGP_MOVE_RUN_REPEAT, so that message comes once per stick push, as once per click.
+#else
         if ((gDude->data.critter.combat.results & DAM_CRIP_LEG_ANY) != 0) {
             return false;
         }
         if (critterIsEncumbered(gDude)) {
             return false;
         }
-        // animationRegisterRunToTile walks while sneaking without Silent Running.
+#endif
+        // Kept on the pad side: a run request while sneaking without Silent Running would end
+        // sneaking (dudeRegisterMove), then walk (animationRegisterRunToTile). The pad walks and
+        // keeps sneaking instead (W01 pitfall 2).
         if (dudeHasState(DUDE_STATE_SNEAKING) && !perkGetRank(gDude, PERK_SILENT_RUNNING)) {
             return false;
         }
@@ -106,6 +117,7 @@ const GamepadWalkStats& gamepadWalkStats()
     gStats.seamlessLost = seamless.lost;
     gStats.seamlessFallbackStand = seamless.fallbackStand;
     gStats.seamlessIgnoredCombat = seamless.ignoredCombat;
+    gStats.overloadedRepeatsSkipped = dudeOverloadedRepeatsSkipped();
     return gStats;
 }
 
@@ -170,7 +182,20 @@ int gamepadWalkPerform(const fgp_command* cmd)
         const bool run = cmd->arg2 != 0;
         const bool seamless = false;
 #endif
-        const int rc = dudeMoveToTile(cmd->arg, run, seamless);
+        // F2: FGP_MOVE_RUN_REPEAT, a run re-issue of the same stick engagement (not a new run
+        // click): the engine skips its once-per-click overloaded message for it.
+#if FGP_API_VERSION >= 5
+        const bool runRepeat = run && (cmd->arg2 & FGP_MOVE_RUN_REPEAT) != 0;
+#else
+        const bool runRepeat = false;
+#endif
+        if (run) {
+            gStats.runRequests++;
+            if (runRepeat) {
+                gStats.runRepeats++;
+            }
+        }
+        const int rc = dudeMoveToTile(cmd->arg, run, seamless, runRepeat);
         if (seamless && rc != 0) {
             gStats.seamlessRefused++;
         }

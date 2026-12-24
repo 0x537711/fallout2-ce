@@ -75,7 +75,13 @@ int _check_move(int* actionPointsPtr);
 int dudeCheckMoveToTile(int tile, int* actionPointsPtr);
 // seamless (gamepad, T3.1): when the move replaces a running dudeMoveToTile move outside combat,
 // the old move ends without its stand and the new one carries on its walk cycle.
-int dudeMoveToTile(int tile, bool run, bool seamless = false);
+// runRepeat (gamepad, F2): the run request repeats the pad's previous run request of the same
+// stick engagement, not a new run click: the engine's once-per-click "You are overloaded." is
+// skipped for it. Walk or run is decided as for any run request.
+int dudeMoveToTile(int tile, bool run, bool seamless = false, bool runRepeat = false);
+// "You are overloaded." messages dudeMoveToTile skipped for a runRepeat request (gamepad
+// harness; measurement only).
+int dudeOverloadedRepeatsSkipped();
 
 // Counters of the seamless re-issues (dudeMoveToTile with seamless = true), for the gamepad
 // harness. Measurement only.

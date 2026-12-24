@@ -148,6 +148,18 @@ vanilla), `chained`, `continued`, `turned` (new heading within 4 px of the centr
 `lost` (the snapshot no longer matched at the first step: vanilla start), `fallback_stand`,
 `ignored_combat`, `refused` (`dudeMoveToTile` returned non-zero).
 
+Run requests (F2, library API version 5): `FGP_PF_CAN_RUN` (`canRun`) is cleared only while
+sneaking without Silent Running (a run request would end sneaking in `dudeRegisterMove`). Overloaded
+or with a crippled leg the pad asks for a run as a mouse run click does, and
+`animationRegisterRunToTile` walks it; overloaded, `reportOverloaded` prints "You are overloaded."
+(`misc.msg` 8000). `FGP_MOVE_RUN_REPEAT` marks a run re-issue of the same stick engagement:
+`MOVE_TO_TILE` passes it as `dudeMoveToTile(tile, run, seamless, runRepeat)`, which sets
+`gDudeRunRepeat` around its `dudeRegisterMove`, and `reportOverloaded` skips the dude's message
+while it is set, so the message comes once per push as once per click. Built against a library
+older than API 5, the adapter keeps the old rule (crippled and overloaded clear `CAN_RUN`) so the
+re-issues never print it. Host JSON `walk.runs`: `requested`, `repeats`,
+`overloaded_skipped` (`dudeOverloadedRepeatsSkipped`); `player.encumbered` (`critterIsEncumbered`).
+
 ## Camera commands (K01)
 
 `gamepad_camera.cc`: `FGP_CMD_SCROLL_MAP` (arg/arg2 = x/y steps of `mapScroll`'s size, 32 px and
