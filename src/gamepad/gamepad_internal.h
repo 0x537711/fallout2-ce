@@ -84,6 +84,11 @@ struct GamepadWalkStats {
     int seamlessFallbackStand = 0;
     int seamlessIgnoredCombat = 0;
     int seamlessRefused = 0;
+    // Run requests (F2, FGP_MOVE_RUN): all, those with FGP_MOVE_RUN_REPEAT, and the "You are
+    // overloaded." messages the engine skipped for the repeats (dudeOverloadedRepeatsSkipped).
+    int runRequests = 0;
+    int runRepeats = 0;
+    int overloadedRepeatsSkipped = 0;
 };
 const GamepadWalkStats& gamepadWalkStats();
 // Player tile, hot point, flags, AP and camera tile; leaves the -1 defaults off the hex map.

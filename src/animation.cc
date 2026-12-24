@@ -371,6 +371,12 @@ static int gAnimationCurrentSad = 0;
 // ANIM_SAD_KEEP_PATH when it starts. -1 = none.
 static int gDudeKeepPathTile = -1;
 
+// Gamepad (F2): the dudeMoveToTile run request being registered repeats the pad's previous run
+// request of the same stick engagement; reportOverloaded skips the dude's message for it, which
+// the mouse gives once per run click. Set only around dudeMoveToTile's registration.
+static bool gDudeRunRepeat = false;
+static int gDudeOverloadedRepeatsSkipped = 0;
+
 // Seamless re-issue (T3.1). Destination of the dudeMoveToTile move being registered whose path
 // move gets ANIM_SAD_CONTINUE; -1 = none.
 static int gDudeContinueTile = -1;
@@ -3417,7 +3423,7 @@ static int dudeRegisterMove(int tile, int actionPoints, bool run)
 // Walk or run, the overloaded message, the sneak cancel, AP, doors and blockers are decided by the
 // same code as for a plain call. When no new move starts after the old one ended, the player gets
 // the stand the clear would have given.
-int dudeMoveToTile(int tile, bool run, bool seamless)
+int dudeMoveToTile(int tile, bool run, bool seamless, bool runRepeat)
 {
     int continueSequence = -1;
     // The snapshot of a continued move that has not taken its first step yet (still valid: the
@@ -3484,7 +3490,9 @@ int dudeMoveToTile(int tile, bool run, bool seamless)
 
     gDudeKeepPathTile = tile;
     gDudeContinueTile = continueEnded ? tile : -1;
+    gDudeRunRepeat = run && runRepeat;
     const int rc = dudeRegisterMove(tile, actionPoints, run);
+    gDudeRunRepeat = false;
     if (rc != 0) {
         gDudeKeepPathTile = -1;
     }
@@ -3509,6 +3517,11 @@ static void dudeSeamlessFallbackStand()
 const DudeSeamlessStats& dudeSeamlessStats()
 {
     return gDudeSeamlessStats;
+}
+
+int dudeOverloadedRepeatsSkipped()
+{
+    return gDudeOverloadedRepeatsSkipped;
 }
 
 // Ends `obj`'s path move when it enters the next tile, instead of cutting it off where it
@@ -3899,6 +3912,12 @@ static void reportOverloaded(Object* critter)
 {
     MessageListItem messageListItem;
     char formattedText[100];
+
+    // Gamepad (F2): a re-issue of the pad's run, not a new run click (dudeMoveToTile).
+    if (critter == gDude && gDudeRunRepeat) {
+        gDudeOverloadedRepeatsSkipped++;
+        return;
+    }
 
     if (critter == gDude) {
         // You are overloaded.

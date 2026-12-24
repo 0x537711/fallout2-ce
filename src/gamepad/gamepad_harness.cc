@@ -301,8 +301,9 @@ int gamepadDumpHostJson(void*, char** json)
     gameDialogGamepadHostJson(&s);
     appendf(&s, "  \"map\": %d,\n  \"elevation\": %d,\n", static_cast<int>(mapGetCurrentMap()), static_cast<int>(gElevation));
     if (gDude != nullptr) {
-        appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d},\n", gDude->tile,
-            critterGetHitPoints(gDude), gDude->data.critter.combat.ap);
+        // F2: encumbered = critterIsEncumbered (the engine's overloaded rule), for the fixture.
+        appendf(&s, "  \"player\": {\"tile\": %d, \"hp\": %d, \"ap\": %d, \"encumbered\": %s},\n", gDude->tile,
+            critterGetHitPoints(gDude), gDude->data.critter.combat.ap, critterIsEncumbered(gDude) ? "true" : "false");
     } else {
         s.append("  \"player\": null,\n");
     }
@@ -329,6 +330,8 @@ int gamepadDumpHostJson(void*, char** json)
     appendf(&s, "\"seamless\": {\"requested\": %d, \"no_move\": %d, \"chained\": %d, \"continued\": %d, \"turned\": %d, \"snapped\": %d, \"lost\": %d, \"fallback_stand\": %d, \"ignored_combat\": %d, \"refused\": %d}, ",
         walk.seamlessRequested, walk.seamlessNoMove, walk.seamlessChained, walk.seamlessContinued, walk.seamlessTurned, walk.seamlessSnapped, walk.seamlessLost,
         walk.seamlessFallbackStand, walk.seamlessIgnoredCombat, walk.seamlessRefused);
+    appendf(&s, "\"runs\": {\"requested\": %d, \"repeats\": %d, \"overloaded_skipped\": %d}, ",
+        walk.runRequests, walk.runRepeats, walk.overloadedRepeatsSkipped);
     appendf(&s, "\"path_queries\": %d, \"path_us\": {\"last\": %u, \"max\": %u, \"mean\": %.1f}},\n",
         walk.pathQueries, walk.lastPathUs, walk.maxPathUs,
         walk.pathQueries > 0 ? static_cast<double>(walk.totalPathUs) / walk.pathQueries : 0.0);
