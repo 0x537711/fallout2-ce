@@ -559,6 +559,11 @@ if(FALLOUT_GAMEPAD)
     add_subdirectory("third_party/fallout-gamepad")
     target_link_libraries(${EXECUTABLE_NAME} fallout_gamepad::sdl2)
     target_compile_definitions(${EXECUTABLE_NAME} PRIVATE FALLOUT_GAMEPAD=1)
+    # The bundled SDL_GameControllerDB goes next to the executable as gamecontrollerdb.bundled.txt
+    # (library pin >= F6; older pins don't define the function).
+    if(COMMAND fgp_bundle_gamecontrollerdb)
+        fgp_bundle_gamecontrollerdb(${EXECUTABLE_NAME})
+    endif()
 else()
     target_compile_definitions(${EXECUTABLE_NAME} PRIVATE FALLOUT_GAMEPAD=0)
 endif()
