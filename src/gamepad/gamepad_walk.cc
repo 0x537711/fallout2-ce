@@ -96,6 +96,16 @@ namespace {
 
 const GamepadWalkStats& gamepadWalkStats()
 {
+    const DudeSeamlessStats& seamless = dudeSeamlessStats();
+    gStats.seamlessRequested = seamless.requested;
+    gStats.seamlessNoMove = seamless.noMove;
+    gStats.seamlessChained = seamless.chained;
+    gStats.seamlessContinued = seamless.continued;
+    gStats.seamlessTurned = seamless.turned;
+    gStats.seamlessSnapped = seamless.snapped;
+    gStats.seamlessLost = seamless.lost;
+    gStats.seamlessFallbackStand = seamless.fallbackStand;
+    gStats.seamlessIgnoredCombat = seamless.ignoredCombat;
     return gStats;
 }
 
@@ -150,7 +160,20 @@ int gamepadWalkPerform(const fgp_command* cmd)
         if (!tileIsValid(cmd->arg)) {
             return 0;
         }
-        const int rc = dudeMoveToTile(cmd->arg, cmd->arg2 != 0);
+        // arg2 = FGP_MOVE_* bits (API version 3; before it, 1 = run). FGP_MOVE_SEAMLESS comes
+        // only from the walk's re-issues over its own running move (T3.1), and only because
+        // move.seamless answers 1.
+#if FGP_API_VERSION >= 3
+        const bool run = (cmd->arg2 & FGP_MOVE_RUN) != 0;
+        const bool seamless = (cmd->arg2 & FGP_MOVE_SEAMLESS) != 0;
+#else
+        const bool run = cmd->arg2 != 0;
+        const bool seamless = false;
+#endif
+        const int rc = dudeMoveToTile(cmd->arg, run, seamless);
+        if (seamless && rc != 0) {
+            gStats.seamlessRefused++;
+        }
         gStats.moves++;
         gStats.lastMoveTile = cmd->arg;
         gStats.lastMoveResult = rc;

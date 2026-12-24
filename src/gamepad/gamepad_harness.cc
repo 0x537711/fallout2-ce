@@ -326,6 +326,9 @@ int gamepadDumpHostJson(void*, char** json)
         walk.lastMoveFrom, walk.lastMoveTile, walk.lastMoveResult);
     appendf(&s, "\"stops\": %d, \"last_stop\": {\"from\": %d, \"result\": %d}, ", walk.stops, walk.lastStopFrom,
         walk.lastStopResult);
+    appendf(&s, "\"seamless\": {\"requested\": %d, \"no_move\": %d, \"chained\": %d, \"continued\": %d, \"turned\": %d, \"snapped\": %d, \"lost\": %d, \"fallback_stand\": %d, \"ignored_combat\": %d, \"refused\": %d}, ",
+        walk.seamlessRequested, walk.seamlessNoMove, walk.seamlessChained, walk.seamlessContinued, walk.seamlessTurned, walk.seamlessSnapped, walk.seamlessLost,
+        walk.seamlessFallbackStand, walk.seamlessIgnoredCombat, walk.seamlessRefused);
     appendf(&s, "\"path_queries\": %d, \"path_us\": {\"last\": %u, \"max\": %u, \"mean\": %.1f}},\n",
         walk.pathQueries, walk.lastPathUs, walk.maxPathUs,
         walk.pathQueries > 0 ? static_cast<double>(walk.totalPathUs) / walk.pathQueries : 0.0);

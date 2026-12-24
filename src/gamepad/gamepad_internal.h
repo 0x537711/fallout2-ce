@@ -53,6 +53,18 @@ struct GamepadWalkStats {
     uint32_t lastPathUs = 0;
     uint32_t maxPathUs = 0;
     uint64_t totalPathUs = 0;
+    // Seamless re-issues (T3.1, FGP_MOVE_SEAMLESS): the engine's counters (dudeSeamlessStats,
+    // animation.h), plus the seamless moves dudeMoveToTile refused.
+    int seamlessRequested = 0;
+    int seamlessNoMove = 0;
+    int seamlessChained = 0;
+    int seamlessContinued = 0;
+    int seamlessTurned = 0;
+    int seamlessSnapped = 0;
+    int seamlessLost = 0;
+    int seamlessFallbackStand = 0;
+    int seamlessIgnoredCombat = 0;
+    int seamlessRefused = 0;
 };
 const GamepadWalkStats& gamepadWalkStats();
 // Player tile, hot point, flags, AP and camera tile; leaves the -1 defaults off the hex map.
