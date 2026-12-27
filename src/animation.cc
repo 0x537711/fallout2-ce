@@ -377,6 +377,11 @@ static int gDudeKeepPathTile = -1;
 static bool gDudeRunRepeat = false;
 static int gDudeOverloadedRepeatsSkipped = 0;
 
+// Gamepad (F2): the dude's "You are overloaded." has been shown since the pad's last run request
+// that started a stick engagement (or found the dude not encumbered). A repeat skips the message
+// only when it has, so a push that becomes encumbered on the way still gets it once.
+static bool gDudeOverloadedShown = false;
+
 // Seamless re-issue (T3.1). Destination of the dudeMoveToTile move being registered whose path
 // move gets ANIM_SAD_CONTINUE; -1 = none.
 static int gDudeContinueTile = -1;
@@ -388,8 +393,6 @@ struct DudeContinueState {
     int tile = -1;
     int elevation = 0;
     int rotation = 0;
-    int x = 0;
-    int y = 0;
     int frame = 0;
     unsigned int animationTimestamp = 0;
 };
@@ -3426,6 +3429,8 @@ static int dudeRegisterMove(int tile, int actionPoints, bool run)
 int dudeMoveToTile(int tile, bool run, bool seamless, bool runRepeat)
 {
     int continueSequence = -1;
+    // NO_STAND was set by us (not already on the sequence), so it comes off again below.
+    bool continueSetNoStand = false;
     // The snapshot of a continued move that has not taken its first step yet (still valid: the
     // dude has not changed since).
     const DudeContinueState unused = gDudeContinue;
@@ -3442,8 +3447,6 @@ int dudeMoveToTile(int tile, bool run, bool seamless, bool runRepeat)
                 gDudeContinue.tile = gDude->tile;
                 gDudeContinue.elevation = gDude->elevation;
                 gDudeContinue.rotation = gDude->rotation;
-                gDudeContinue.x = gDude->x;
-                gDudeContinue.y = gDude->y;
                 gDudeContinue.frame = gDude->frame;
                 gDudeContinue.animationTimestamp = sad->animationTimestamp;
                 continueSequence = sad->animationSequenceIndex;
@@ -3459,7 +3462,10 @@ int dudeMoveToTile(int tile, bool run, bool seamless, bool runRepeat)
             }
             if (continueSequence != -1) {
                 gDudeContinue.valid = false;
-                gAnimationSequences[continueSequence].flags |= ANIM_SEQ_NO_STAND;
+                if ((gAnimationSequences[continueSequence].flags & ANIM_SEQ_NO_STAND) == 0) {
+                    gAnimationSequences[continueSequence].flags |= ANIM_SEQ_NO_STAND;
+                    continueSetNoStand = true;
+                }
             }
         }
     }
@@ -3468,15 +3474,15 @@ int dudeMoveToTile(int tile, bool run, bool seamless, bool runRepeat)
     tile = dudeCheckMoveToTile(tile, &actionPoints);
 
     // Did the clear end the pad move? (_anim_set_end resets an ended sequence's flags, so a
-    // NO_STAND left on a sequence that still runs is ours and comes off again. Checked before
-    // the registration below, which may reuse the ended sequence's slot.)
+    // NO_STAND we set on a sequence that still runs comes off again; one the sequence had already
+    // stays. Checked before the registration below, which may reuse the ended sequence's slot.)
     bool continueEnded = false;
     if (continueSequence != -1) {
         AnimationSequence* sequence = &(gAnimationSequences[continueSequence]);
         if (sequence->step == ANIM_COMPLETE) {
             continueEnded = true;
             gDudeContinue.valid = true;
-        } else {
+        } else if (continueSetNoStand) {
             sequence->flags &= ~ANIM_SEQ_NO_STAND;
         }
     }
@@ -3491,11 +3497,15 @@ int dudeMoveToTile(int tile, bool run, bool seamless, bool runRepeat)
     gDudeKeepPathTile = tile;
     gDudeContinueTile = continueEnded ? tile : -1;
     gDudeRunRepeat = run && runRepeat;
+    if (run && (!runRepeat || !critterIsEncumbered(gDude))) {
+        gDudeOverloadedShown = false;
+    }
     const int rc = dudeRegisterMove(tile, actionPoints, run);
     gDudeRunRepeat = false;
-    if (rc != 0) {
-        gDudeKeepPathTile = -1;
-    }
+    // Registration starts the move synchronously (reg_anim_end -> _anim_set_continue ->
+    // animateMoveObjectToTile), so the tag is used up or no path move started: either way it must
+    // not reach a later script or ladder move to the same tile, whatever rc is.
+    gDudeKeepPathTile = -1;
     if (continueEnded && gDudeContinueTile != -1) {
         // No path move started (refused, no path, already there).
         dudeSeamlessFallbackStand();
@@ -3914,7 +3924,8 @@ static void reportOverloaded(Object* critter)
     char formattedText[100];
 
     // Gamepad (F2): a re-issue of the pad's run, not a new run click (dudeMoveToTile).
-    if (critter == gDude && gDudeRunRepeat) {
+    // Skipped only when the message was shown during this push already.
+    if (critter == gDude && gDudeRunRepeat && gDudeOverloadedShown) {
         gDudeOverloadedRepeatsSkipped++;
         return;
     }
@@ -3924,6 +3935,7 @@ static void reportOverloaded(Object* critter)
         snprintf(formattedText, sizeof(formattedText),
             "%s",
             getmsg(&gMiscMessageList, &messageListItem, 8000));
+        gDudeOverloadedShown = true;
     } else {
         // %s is overloaded.
         snprintf(formattedText, sizeof(formattedText),
