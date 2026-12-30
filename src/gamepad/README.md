@@ -46,7 +46,7 @@ cmake --build build -j$(nproc)
 | 11a | `svga.cc` `destroyRenderer()` before `SDL_DestroyRenderer` | `gamepadAdapterRendererDestroying` → `fgp_sdl2_render_reset` (the overlay's textures die with the renderer; window size changes and device resets rebuild it, often at the same address) |
 | 12-14 | `main.cc` game loop, `combat.cc` `_combat_input()`, `worldmap.cc` `wmWorldMapFunc()` | `gamepadAdapterSafePoint(kGamepadPhase*)` |
 | 14a | `combat.cc` `_combat_turn()`, right before and after the player's `_combat_input()` | `gamepadAdapterPlayerTurn(begin)` → `fgp_notify(FGP_N_PLAYER_TURN_BEGIN / _END)` (B3). These tell the library where a turn ends and the next starts (camera recentre, focus re-pick, destination clear), also when no tick ran in between (14b ticks only while the others animate). They also bound the enemy-turn tick (14b). Notification only: no engine state or rule changes. |
-| 14b | `combat.cc` `_combat_turn_run()` and `waitForGorisAnimation()`, after `_process_bk()`; `interface.cc` the HP/AC counter animation steps (`interfaceRenderCounterAnimationStep`, the sign step of `interfaceRenderCounter`), before `presentNow()` | `gamepadAdapterCombatWaitTick` (F1): one library tick per frame while the other combatants animate (skipped inside the player's `_combat_input`, guarded by 14a, and outside combat), then `fgp_safe_point(FGP_PHASE_COMBAT_WAIT)` (library API ≥ 4). While it runs, `perform` does only `FGP_CMD_SCROLL_MAP` and only while `gmouse_scrolling_is_enabled()` (the mouse's edge scroll works in enemy turns: `gameUiDisable(1)`), everything else is refused; `inject_key` is dropped (`keyboardDisable`). Host JSON `combat.wait {active, ticks, safe_points, frames, scrolls, refused, keys_dropped, turn_ticks, turn_frames}` (`frames`: presents in combat outside the player's input loop; `turn_ticks` / `turn_frames`: the same inside it, for comparison). |
+| 14b | `combat.cc` `_combat_turn_run()` and `waitForGorisAnimation()`, after `_process_bk()`; `interface.cc` the HP/AC counter animation steps (`interfaceRenderCounterAnimationStep`, the sign step of `interfaceRenderCounter`), before `presentNow()` | `gamepadAdapterCombatWaitTick` (F1): one library tick per frame while the other combatants animate (skipped inside the player's `_combat_input`, guarded by 14a, and outside combat), then `fgp_safe_point(FGP_PHASE_COMBAT_WAIT)` (library API ≥ 4). While it runs, `perform` does only `FGP_CMD_SCROLL_MAP` and `FGP_CMD_SCROLL_PX`, and only while `gmouse_scrolling_is_enabled()` (the mouse's edge scroll works in enemy turns: `gameUiDisable(1)`), everything else is refused; `inject_key` is dropped (`keyboardDisable`). Host JSON `combat.wait {active, ticks, safe_points, frames, scrolls, refused, keys_dropped, turn_ticks, turn_frames}` (`frames`: presents in combat outside the player's input loop; `turn_ticks` / `turn_frames`: the same inside it, for comparison). |
 
 Harness-only host action `window_cycle` (`gamepadHarnessWindowCycle`): steps the window through
 fullscreen (desktop), windowed 1:1, fullscreen, windowed 2:1, ...; each step is a window size change,
@@ -170,6 +170,21 @@ has no 33 ms rate limit and redraws the iso window once per command. Returns 1 w
 moved. `FGP_CMD_CENTER_ON` (arg = tile, -1 = the player) is `tileSetCenter(tile,
 TILE_SET_CENTER_REFRESH_WINDOW)` (EDG clamps instead of refusing, as on map load). Host JSON
 `camera`: centre tile, scroll/centre counters, the last request and how many steps it took.
+
+`FGP_CMD_SCROLL_PX` (library API ≥ 6; arg/arg2 = x/y screen px, positive = right/down) moves the
+view through `tile.cc`'s smooth-scroll residual (`tileSmoothScrollSetExternal(true)`, then one
+`tileSmoothScrollShift`). Strict limits, per axis: the view stays between the centre's grid
+position G and the previous centre O, both positions the engine accepted. Going past an endpoint
+first takes the whole step with `scrollStep(..., TILE_SET_CENTER_FLAG_SMOOTH)` (the same limits as
+`SCROLL_MAP`; the step is view-neutral, the residual takes the measured jump). A refused step clamps
+that axis at the endpoint; the other axis still moves. O is dropped whenever the view sits on G
+and whenever a snapping `tileSetCenter` (mouse, keyboard, Home, loads, `CENTER_ON`, `SCROLL_MAP`)
+zeroed the residual and ended external mode. Returns 1 when the view moved, 0 when nothing moved.
+The residual stays within ±32 / ±24 (debug `assert`); the request is clamped to ±4096 px.
+`fgp_host_state.map_offset_x/y` = `tileSmoothScrollGetOffset` (the rounded residual: every world
+point is drawn at its grid position plus it). `query_int("camera.scroll_px")` answers 1. Host
+JSON `camera` adds `px_scrolls`, `px_refused`, `last_px {dx, dy, done_x, done_y}` (px moved) and
+`residual {x, y, external}`.
 
 ## Host notices (T2.4)
 

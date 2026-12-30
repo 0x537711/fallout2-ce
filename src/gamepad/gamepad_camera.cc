@@ -54,6 +54,8 @@ namespace {
     // the centre first steps onto it (if it isn't G), then on from it, each with
     // TILE_SET_CENTER_FLAG_SMOOTH so the step itself doesn't move the view. A refused step
     // clamps the axis at the endpoint the view has reached.
+    // O is dropped whenever the view sits on G: a view resting on G asks the engine again before
+    // entering either neighbouring segment (scroll limiting depends on where the dude is now).
     struct PxAxis {
         bool otherValid = false; // O known (else the segment is G alone)
         int otherU = 0;
@@ -99,6 +101,9 @@ namespace {
             int uy;
             pxViewU(&ux, &uy);
             const int u = horizontal ? ux : uy;
+            if (u == 0) {
+                ax.otherValid = false;
+            }
             const int otherU = ax.otherValid ? ax.otherU : 0;
             // The segment's end in the direction of travel.
             const int end = s > 0 ? (otherU > 0 ? otherU : 0) : (otherU < 0 ? otherU : 0);
@@ -131,6 +136,10 @@ namespace {
             ax.otherU = jump;
             if (other.otherValid) {
                 other.otherU += otherJump;
+            } else if (otherJump != 0) {
+                // The old centre is the only accepted position the other axis knows besides G.
+                other.otherValid = true;
+                other.otherU = otherJump;
             }
             gPxCentre = gCenterTile;
             if (jump * s >= 0) {
@@ -143,6 +152,9 @@ namespace {
     // Returns 1 when the view moved on either axis.
     int scrollPx(int dx, int dy)
     {
+        // Per-tick moves are a few px; the clamp keeps abs() defined (INT_MIN).
+        dx = dx < -4096 ? -4096 : (dx > 4096 ? 4096 : dx);
+        dy = dy < -4096 ? -4096 : (dy > 4096 ? 4096 : dy);
         // A snapping tileSetCenter since the last command (mouse, keyboard, Home, scripts,
         // loads, CENTER_ON) zeroed the residual and ended external mode: O is gone.
         if (!tileSmoothScrollIsExternal() || gCenterTile != gPxCentre) {
