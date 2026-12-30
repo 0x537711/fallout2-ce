@@ -304,6 +304,9 @@ static float gTileSmoothY = 0.0f;
 // millisecond ticks would make the glide speed visibly uneven.
 static std::chrono::steady_clock::time_point gTileSmoothLastTick;
 static unsigned int gTileSmoothLastStep = 0;
+// FORK: while true, the gamepad drives the residual (tileSmoothScrollShift) and
+// the decay leaves it alone. Ends when a non-SMOOTH tileSetCenter succeeds.
+static bool gTileSmoothExternal = false;
 
 // Matches the original scroll rate: one 32x24 step per 33 ms.
 static constexpr float kTileSmoothStepSpeedX = 32.0f * 1000.0f / 33.0f;
@@ -708,6 +711,9 @@ int tileSetCenter(int tile, int flags)
     } else {
         gTileSmoothX = 0.0f;
         gTileSmoothY = 0.0f;
+        // FORK: a snapping center (mouse, keyboard, Home, scripts, loads) ends
+        // the pad's external drive. Refused calls return above and keep it.
+        gTileSmoothExternal = false;
     }
 
     int smoothX;
@@ -2181,6 +2187,39 @@ void tileSmoothScrollGetOffset(int* x, int* y)
     *y = static_cast<int>(lroundf(gTileSmoothY));
 }
 
+// FORK: external drive for the gamepad camera (see fallout-gamepad
+// docs/design/smooth-camera.md, "Engine > 2. Hook for the library").
+void tileSmoothScrollSetExternal(bool external)
+{
+    gTileSmoothExternal = external;
+}
+
+bool tileSmoothScrollIsExternal()
+{
+    return gTileSmoothExternal;
+}
+
+// FORK: moves the view by (dx, dy) screen px (positive = right/down) without
+// changing the center tile: the residual takes the move, the origin follows it,
+// and the window is shifted with only the exposed strips redrawn.
+void tileSmoothScrollShift(int dx, int dy)
+{
+    int oldX;
+    int oldY;
+    tileSmoothScrollGetOffset(&oldX, &oldY);
+
+    gTileSmoothX -= static_cast<float>(dx);
+    gTileSmoothY -= static_cast<float>(dy);
+
+    int x;
+    int y;
+    tileSmoothScrollGetOffset(&x, &y);
+    if (x != oldX || y != oldY) {
+        tileOffsetScreen(x - oldX, y - oldY);
+        tileSmoothScrollShiftWindow(x - oldX, y - oldY);
+    }
+}
+
 static void tileOffsetScreen(int dx, int dy)
 {
     _tile_offx += dx;
@@ -2280,6 +2319,11 @@ static void tileSmoothScrollTicker()
     auto now = std::chrono::steady_clock::now();
     float dt = std::min(std::chrono::duration<float>(now - gTileSmoothLastTick).count(), 0.1f);
     gTileSmoothLastTick = now;
+
+    // FORK: the pad owns the residual while external, so don't decay it.
+    if (gTileSmoothExternal) {
+        return;
+    }
 
     if (gTileSmoothX == 0.0f && gTileSmoothY == 0.0f) {
         return;

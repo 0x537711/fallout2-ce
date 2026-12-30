@@ -663,8 +663,20 @@ int mapScroll(int dx, int dy)
         return -1;
     }
 
+    // FORK: with a pad residual live, the view moves by step + residual, so the
+    // fixed 32/24 px buffer copy below would be off. Redraw it all instead.
+    // With residual 0 (always, without the pad) the vanilla path runs unchanged.
+    int residualX;
+    int residualY;
+    tileSmoothScrollGetOffset(&residualX, &residualY);
+
     if (tileSetCenter(newCenterTile, 0) == -1) {
         return -1;
+    }
+
+    if (residualX != 0 || residualY != 0) {
+        tileWindowRefresh();
+        return 0;
     }
 
     Rect r1;

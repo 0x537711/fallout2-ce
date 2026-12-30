@@ -77,6 +77,9 @@ int _tile_scroll_to(int tile, int flags);
 bool tileSmoothScrollIsEnabled();
 bool tileSmoothScrollCanStep(int dx, int dy);
 void tileSmoothScrollGetOffset(int* x, int* y);
+void tileSmoothScrollSetExternal(bool external);
+bool tileSmoothScrollIsExternal();
+void tileSmoothScrollShift(int dx, int dy);
 
 static bool tileIsValid(int tile)
 {
