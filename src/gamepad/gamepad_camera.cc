@@ -2,14 +2,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// Camera commands (K01, architecture §3.9): FGP_CMD_SCROLL_MAP and FGP_CMD_CENTER_ON. The engine
-// does not follow the player by itself; the library decides when to scroll and these move the
-// view centre with the engine's own limits.
+// Camera commands (K01, architecture §3.9): FGP_CMD_SCROLL_MAP, FGP_CMD_SCROLL_PX and
+// FGP_CMD_CENTER_ON. The engine does not follow the player by itself; the library decides when to
+// scroll and these move the view centre with the engine's own limits.
 
 #include "gamepad_internal.h"
 
 #if FALLOUT_GAMEPAD
 
+#include <assert.h>
 #include <stdlib.h>
 
 #include "../game_mouse.h"
@@ -24,7 +25,9 @@ namespace {
     GamepadCameraStats gStats;
 
     // One scroll step: the screen offset of mapScroll (32 px per x step, 24 px per y step).
-    bool scrollStep(int sx, int sy)
+    // flags: 0, or TILE_SET_CENTER_FLAG_SMOOTH for the px path (the view stays put and the
+    // residual takes the jump, tile.cc tileSetCenter).
+    bool scrollStep(int sx, int sy, int flags)
     {
         int cx;
         int cy;
@@ -35,12 +38,143 @@ namespace {
         if (tile == -1) {
             return false;
         }
-        // flags 0 = a scroll: the same limits mapScroll obeys (scroll limiting around the dude,
-        // EDG zone bounds, scroll blockers, the legacy border). tileSetCenter also returns -1
-        // after an EDG boundary redraw that did move the centre, so compare the centre.
+        // flags 0 or SMOOTH = a scroll: the same limits mapScroll obeys (scroll limiting around
+        // the dude, EDG zone bounds, scroll blockers, the legacy border). tileSetCenter also
+        // returns -1 after an EDG boundary redraw that did move the centre, so compare the centre.
         const int before = gCenterTile;
-        tileSetCenter(tile, 0);
+        tileSetCenter(tile, flags);
         return gCenterTile != before;
+    }
+
+    // FGP_CMD_SCROLL_PX (smooth-camera design, "Engine > 3. Adapter"). Per axis, u is the view's
+    // position relative to the centre tile's grid position G: u = -residual (the residual is
+    // what tile.cc adds to the origin; the view moving right by d lowers it by d). The view
+    // always lies on the segment between G (u = 0) and the previous centre O (u = otherU), both
+    // positions the engine accepted. Moving inside the segment is free; to go past an endpoint
+    // the centre first steps onto it (if it isn't G), then on from it, each with
+    // TILE_SET_CENTER_FLAG_SMOOTH so the step itself doesn't move the view. A refused step
+    // clamps the axis at the endpoint the view has reached.
+    struct PxAxis {
+        bool otherValid = false; // O known (else the segment is G alone)
+        int otherU = 0;
+    };
+    PxAxis gPxX;
+    PxAxis gPxY;
+    int gPxCentre = -1; // the centre tile gPxX/gPxY were recorded for
+
+    // The shift taken so far this command and not yet applied (tileSmoothScrollShift).
+    int gPxPendX = 0;
+    int gPxPendY = 0;
+
+    void pxFlush()
+    {
+        if (gPxPendX != 0 || gPxPendY != 0) {
+            tileSmoothScrollShift(gPxPendX, gPxPendY);
+            gPxPendX = 0;
+            gPxPendY = 0;
+        }
+    }
+
+    // The view's u on both axes, counting the pending shift.
+    void pxViewU(int* ux, int* uy)
+    {
+        int rx;
+        int ry;
+        tileSmoothScrollGetOffset(&rx, &ry);
+        *ux = -rx + gPxPendX;
+        *uy = -ry + gPxPendY;
+    }
+
+    // Moves the view by up to d px along one axis (x if horizontal). Returns the px placed.
+    int pxMoveAxis(bool horizontal, int d)
+    {
+        const int s = d > 0 ? 1 : -1;
+        int left = abs(d);
+        int placed = 0;
+        PxAxis& ax = horizontal ? gPxX : gPxY;
+        PxAxis& other = horizontal ? gPxY : gPxX;
+        int& pend = horizontal ? gPxPendX : gPxPendY;
+        while (left > 0) {
+            int ux;
+            int uy;
+            pxViewU(&ux, &uy);
+            const int u = horizontal ? ux : uy;
+            const int otherU = ax.otherValid ? ax.otherU : 0;
+            // The segment's end in the direction of travel.
+            const int end = s > 0 ? (otherU > 0 ? otherU : 0) : (otherU < 0 ? otherU : 0);
+            const int room = (end - u) * s;
+            if (room > 0) {
+                const int take = room < left ? room : left;
+                pend += take * s;
+                placed += take * s;
+                left -= take;
+                continue;
+            }
+            // At (or, defensively, past) the end: step the centre that way. The step adds a
+            // whole tile to the residual; keep the real residual far from tile.cc's
+            // kTileSmoothMaxResidual on very large moves.
+            if (abs(gPxPendX) > 1024 || abs(gPxPendY) > 1024) {
+                pxFlush();
+            }
+            int before[2];
+            pxViewU(&before[0], &before[1]);
+            if (!scrollStep(horizontal ? s : 0, horizontal ? 0 : s, TILE_SET_CENTER_FLAG_SMOOTH)) {
+                break; // refused: the view stays on the end it reached
+            }
+            int after[2];
+            pxViewU(&after[0], &after[1]);
+            // In the new centre's frame the old centre lies where the view was (u = 0 there
+            // before) shifted by the jump; the jump on the other axis moves its O the same way.
+            const int jump = horizontal ? after[0] - before[0] : after[1] - before[1];
+            const int otherJump = horizontal ? after[1] - before[1] : after[0] - before[0];
+            ax.otherValid = true;
+            ax.otherU = jump;
+            if (other.otherValid) {
+                other.otherU += otherJump;
+            }
+            gPxCentre = gCenterTile;
+            if (jump * s >= 0) {
+                break; // the step did not put the view behind the new centre: never loop
+            }
+        }
+        return placed;
+    }
+
+    // Returns 1 when the view moved on either axis.
+    int scrollPx(int dx, int dy)
+    {
+        // A snapping tileSetCenter since the last command (mouse, keyboard, Home, scripts,
+        // loads, CENTER_ON) zeroed the residual and ended external mode: O is gone.
+        if (!tileSmoothScrollIsExternal() || gCenterTile != gPxCentre) {
+            gPxX = PxAxis();
+            gPxY = PxAxis();
+            gPxCentre = gCenterTile;
+        }
+        gPxPendX = 0;
+        gPxPendY = 0;
+        // External before any SMOOTH step: the decay ticker must never glide a pad residual.
+        tileSmoothScrollSetExternal(true);
+        // Each axis on its own: a refused axis never blocks the other (slides along an edge).
+        const int doneX = dx != 0 ? pxMoveAxis(true, dx) : 0;
+        const int doneY = dy != 0 ? pxMoveAxis(false, dy) : 0;
+        gStats.pxScrolls++;
+        gStats.pxLastDx = dx;
+        gStats.pxLastDy = dy;
+        gStats.pxLastDoneX = doneX;
+        gStats.pxLastDoneY = doneY;
+        pxFlush(); // the pending shift is exactly (doneX, doneY)
+#ifndef NDEBUG
+        int rx;
+        int ry;
+        tileSmoothScrollGetOffset(&rx, &ry);
+        assert(abs(rx) <= 32 && abs(ry) <= 24);
+#endif
+        if (doneX == 0 && doneY == 0) {
+            gStats.pxRefused++;
+            return 0;
+        }
+        gameMouseObjectsHide(); // as SCROLL_MAP; the game mouse shows them again on its next update
+        return 1;
     }
 
 } // namespace
@@ -73,12 +207,12 @@ int gamepadCameraPerform(const fgp_command* cmd)
         for (int i = 0; i < n; i++) {
             const int sx = i < abs(dx) ? (dx > 0 ? 1 : -1) : 0;
             const int sy = i < abs(dy) ? (dy > 0 ? 1 : -1) : 0;
-            if ((sx != 0 || sy != 0) && scrollStep(sx, sy)) {
+            if ((sx != 0 || sy != 0) && scrollStep(sx, sy, 0)) {
                 doneX += sx;
                 doneY += sy;
-            } else if (sx != 0 && sy != 0 && scrollStep(sx, 0)) {
+            } else if (sx != 0 && sy != 0 && scrollStep(sx, 0, 0)) {
                 doneX += sx;
-            } else if (sx != 0 && sy != 0 && scrollStep(0, sy)) {
+            } else if (sx != 0 && sy != 0 && scrollStep(0, sy, 0)) {
                 doneY += sy;
             } else {
                 break;
@@ -96,6 +230,10 @@ int gamepadCameraPerform(const fgp_command* cmd)
         tileWindowRefresh();
         return 1;
     }
+#if FGP_API_VERSION >= 6
+    case FGP_CMD_SCROLL_PX:
+        return scrollPx(cmd->arg, cmd->arg2);
+#endif
     case FGP_CMD_CENTER_ON: {
         const int tile = cmd->arg == -1 ? gDude->tile : cmd->arg;
         if (!tileIsValid(tile)) {

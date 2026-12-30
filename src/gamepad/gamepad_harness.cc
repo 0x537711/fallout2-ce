@@ -342,6 +342,13 @@ int gamepadDumpHostJson(void*, char** json)
         cam.refused);
     appendf(&s, "\"last_scroll\": {\"dx\": %d, \"dy\": %d, \"done_x\": %d, \"done_y\": %d}, ", cam.lastDx,
         cam.lastDy, cam.lastDoneX, cam.lastDoneY);
+    int residualX;
+    int residualY;
+    tileSmoothScrollGetOffset(&residualX, &residualY);
+    appendf(&s, "\"px_scrolls\": %d, \"px_refused\": %d, \"last_px\": {\"dx\": %d, \"dy\": %d, \"done_x\": %d, \"done_y\": %d}, ",
+        cam.pxScrolls, cam.pxRefused, cam.pxLastDx, cam.pxLastDy, cam.pxLastDoneX, cam.pxLastDoneY);
+    appendf(&s, "\"residual\": {\"x\": %d, \"y\": %d, \"external\": %s}, ", residualX, residualY,
+        tileSmoothScrollIsExternal() ? "true" : "false");
     appendf(&s, "\"centers\": %d, \"last_center\": {\"tile\": %d, \"result\": %d}, \"last_from\": %d}\n",
         cam.centers, cam.lastCenterTile, cam.lastCenterResult, cam.lastFrom);
     s.append("}\n");

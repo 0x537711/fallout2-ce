@@ -160,9 +160,15 @@ struct GamepadCameraStats {
     int lastCenterTile = -1;
     int lastCenterResult = 0; // tileSetCenter
     int lastFrom = -1; // centre tile before the last command
+    int pxScrolls = 0; // FGP_CMD_SCROLL_PX
+    int pxRefused = 0; // SCROLL_PX that moved nothing
+    int pxLastDx = 0;
+    int pxLastDy = 0;
+    int pxLastDoneX = 0; // px actually moved by the last SCROLL_PX
+    int pxLastDoneY = 0;
 };
 const GamepadCameraStats& gamepadCameraStats();
-// FGP_CMD_SCROLL_MAP and FGP_CMD_CENTER_ON.
+// FGP_CMD_SCROLL_MAP, FGP_CMD_SCROLL_PX and FGP_CMD_CENTER_ON.
 int gamepadCameraPerform(const fgp_command* cmd);
 
 // ---- gamepad_harness.cc: log, files, frame capture, host JSON, exit ----

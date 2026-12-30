@@ -426,6 +426,22 @@ void gamepadInjectKey(void*, int32_t key, int32_t down)
     }
 }
 
+namespace {
+
+    // The map scrolls (whole steps, and px with a library that has it): allowed wherever the
+    // mouse edge scroll is.
+    bool isMapScroll(int type)
+    {
+#if FGP_API_VERSION >= 6
+        if (type == FGP_CMD_SCROLL_PX) {
+            return true;
+        }
+#endif
+        return type == FGP_CMD_SCROLL_MAP;
+    }
+
+} // namespace
+
 int gamepadPerform(void*, const fgp_command* cmd)
 {
     if (cmd == nullptr) {
@@ -435,7 +451,7 @@ int gamepadPerform(void*, const fgp_command* cmd)
         // F1: the other combatants' turn. Only what the mouse can do then: the map edge scroll,
         // while the engine keeps it on (gameUiDisable(1) at the end of the player's turn,
         // _gmouse_enable_scrolling at combat start; game_mouse.cc gameMouseRefresh).
-        if (cmd->type == FGP_CMD_SCROLL_MAP && gmouse_scrolling_is_enabled()) {
+        if (isMapScroll(cmd->type) && gmouse_scrolling_is_enabled()) {
             const int ok = gamepadCameraPerform(cmd);
             if (ok) {
                 gamepadNoteWaitScroll();
@@ -516,6 +532,9 @@ int gamepadPerform(void*, const fgp_command* cmd)
         }
         return gamepadWorldPerform(cmd);
     case FGP_CMD_SCROLL_MAP:
+#if FGP_API_VERSION >= 6
+    case FGP_CMD_SCROLL_PX:
+#endif
     case FGP_CMD_CENTER_ON:
         return gamepadCameraPerform(cmd);
     default:
@@ -659,6 +678,14 @@ int gamepadQueryInt(void*, const char* name, int32_t arg, int32_t* out)
     // re-issue, animation.cc). A capability, not a state; only with a library that has the bit.
 #if FGP_API_VERSION >= 3
     if (strcmp(name, "move.seamless") == 0) {
+        *out = 1;
+        return 1;
+    }
+#endif
+    // Smooth camera: FGP_CMD_SCROLL_PX moves the view in screen px (the residual of tile.cc's
+    // smooth scroll) and fgp_host_state.map_offset_x/y report it. A capability, not a state.
+#if FGP_API_VERSION >= 6
+    if (strcmp(name, "camera.scroll_px") == 0) {
         *out = 1;
         return 1;
     }

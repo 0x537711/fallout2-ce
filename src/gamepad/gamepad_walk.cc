@@ -160,6 +160,11 @@ void gamepadWalkFillState(fgp_host_state* out)
         out->ap_max = critterGetStat(gDude, STAT_MAXIMUM_ACTION_POINTS);
     }
     out->camera_center_tile = gCenterTile;
+#if FGP_API_VERSION >= 6
+    // The rounded smooth-scroll residual: every world point is drawn at its grid position plus
+    // this (the view moving right by d lowers map_offset_x by d). 0 outside the pad's px scroll.
+    tileSmoothScrollGetOffset(&out->map_offset_x, &out->map_offset_y);
+#endif
 }
 
 int gamepadWalkPerform(const fgp_command* cmd)
