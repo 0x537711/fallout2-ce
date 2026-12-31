@@ -179,15 +179,20 @@ first takes the whole step with `scrollStep(..., TILE_SET_CENTER_FLAG_SMOOTH)` (
 `SCROLL_MAP`; the step is view-neutral, the residual takes the measured jump). A refused step clamps
 that axis at the endpoint; the other axis still moves. O is dropped whenever the view sits on G
 and whenever a snapping `tileSetCenter` (mouse, keyboard, Home, loads, `CENTER_ON`, `SCROLL_MAP`)
-zeroed the residual and ended external mode. A view that ends a command exactly on O gets the
-centre stepped onto O (view-neutral SMOOTH step), so a view on a grid position always has
-residual 0 on that axis; if the engine refuses that step (scroll limiting follows the dude) the
-whole-step residual stays and is counted. Returns 1 when the view moved, 0 when nothing moved.
-The residual stays within ±32 / ±24 (debug `assert`); the request is clamped to ±4096 px.
+zeroed the residual and ended external mode. A view that ends a command exactly on an O recorded
+by a step on the same axis gets the centre stepped onto O (view-neutral SMOOTH step), so a view
+on a grid position has residual 0 on that axis. An O made by the other axis' step (an EDG
+alignment jump, less than a step) bounds the segment but is never stepped onto. If the engine
+refuses the normalising step (scroll limiting follows the dude) the whole-step residual stays;
+it is retried on every command while the view rests there, and `px_normalise_refused` counts
+each refused try. A normalise can change the centre tile on a command that returns 0 (the view
+did not move). Returns 1 when the view moved, 0 when nothing moved. The residual stays within
+±32 / ±24 (debug `assert`); the request is clamped to ±4096 px.
 `fgp_host_state.map_offset_x/y` = `tileSmoothScrollGetOffset` (the rounded residual: every world
 point is drawn at its grid position plus it). `query_int("camera.scroll_px")` answers 1. Host
-JSON `camera` adds `px_scrolls`, `px_refused`, `px_normalised`, `px_normalise_refused`, `last_px {dx, dy, done_x, done_y}` (px moved) and
-`residual {x, y, external}`.
+JSON `camera` adds `px_scrolls`, `px_refused`, `px_normalised`, `px_normalise_refused`,
+`px_cross_jumps` (SMOOTH steps that also moved the other axis; each one is logged to debug.log),
+`last_px {dx, dy, done_x, done_y}` (px moved) and `residual {x, y, external}`.
 
 ## Host notices (T2.4)
 

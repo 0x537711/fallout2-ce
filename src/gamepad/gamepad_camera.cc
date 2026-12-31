@@ -13,6 +13,7 @@
 #include <assert.h>
 #include <stdlib.h>
 
+#include "../debug.h"
 #include "../game_mouse.h"
 #include "../map.h"
 #include "../object.h"
@@ -59,6 +60,10 @@ namespace {
     struct PxAxis {
         bool otherValid = false; // O known (else the segment is G alone)
         int otherU = 0;
+        // O came from a step on this axis (a whole step away). An O made by the other axis' step
+        // (an EDG alignment offset, less than a step) bounds the segment but is never normalised
+        // onto: that would take a whole step to an unrelated tile.
+        bool ownStep = false;
     };
     PxAxis gPxX;
     PxAxis gPxY;
@@ -107,12 +112,19 @@ namespace {
         const int otherJump = horizontal ? after[1] - before[1] : after[0] - before[0];
         ax.otherValid = true;
         ax.otherU = *jump;
+        ax.ownStep = true;
+        if (otherJump != 0) {
+            gStats.pxCrossJumps++;
+            debugPrint("[fgp] SCROLL_PX: %s step jumped the other axis by %d (O %s)\n", horizontal ? "x" : "y",
+                otherJump, other.otherValid ? "shifted" : "created");
+        }
         if (other.otherValid) {
             other.otherU += otherJump;
         } else if (otherJump != 0) {
             // The old centre is the only accepted position the other axis knows besides G.
             other.otherValid = true;
             other.otherU = otherJump;
+            other.ownStep = false;
         }
         gPxCentre = gCenterTile;
         return true;
@@ -121,8 +133,10 @@ namespace {
     // A view that ends exactly on O sits on a grid position with the centre still on G (residual
     // a whole step). Step the centre onto O, view-neutral, so the centre matches the view and the
     // residual on that axis is 0 (the library's settle and the next vanilla scroll both assume
-    // that). Refused (scroll limiting moves with the dude): left as is and counted. Returns true
-    // when it stepped.
+    // that). Only an O from this axis' own step (ownStep). Refused (scroll limiting moves with
+    // the dude): left as is and counted; it is tried again on every command while the view rests
+    // there. It runs even on a command that moved nothing, so the centre can change while the
+    // command returns 0. Returns true when it stepped.
     bool pxNormalise(bool horizontal)
     {
         PxAxis& ax = horizontal ? gPxX : gPxY;
@@ -130,7 +144,7 @@ namespace {
         int uy;
         pxViewU(&ux, &uy);
         const int u = horizontal ? ux : uy;
-        if (!ax.otherValid || ax.otherU == 0 || u != ax.otherU) {
+        if (!ax.otherValid || !ax.ownStep || ax.otherU == 0 || u != ax.otherU) {
             return false;
         }
         int jump;
