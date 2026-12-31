@@ -10,12 +10,12 @@
 
 #if FALLOUT_GAMEPAD
 
-#include <assert.h>
 #include <stdlib.h>
 
 #include "../debug.h"
 #include "../game_mouse.h"
 #include "../map.h"
+#include "../map_edge.h"
 #include "../object.h"
 #include "../tile.h"
 
@@ -232,12 +232,17 @@ namespace {
         gStats.pxLastDoneX = doneX;
         gStats.pxLastDoneY = doneY;
         pxFlush(); // the pending shift is exactly (doneX, doneY)
-#ifndef NDEBUG
+        // Expected bound: a whole step (a refused normalise leaves one) plus the largest EDG
+        // alignment jump a step can add (map_edge.cc maxTile*Alignment). Not an invariant the
+        // adapter can enforce (the engine refuses steps as it likes), so counted and logged.
         int rx;
         int ry;
         tileSmoothScrollGetOffset(&rx, &ry);
-        assert(abs(rx) <= 32 && abs(ry) <= 24);
-#endif
+        if (abs(rx) > 32 + mapEdgeGetMaxTileXAlignment() || abs(ry) > 24 + mapEdgeGetMaxTileYAlignment()) {
+            gStats.pxResidualOver++;
+            debugPrint("[fgp] SCROLL_PX: residual (%d, %d) past step + max EDG alignment (%d, %d)\n", rx, ry,
+                32 + mapEdgeGetMaxTileXAlignment(), 24 + mapEdgeGetMaxTileYAlignment());
+        }
         if (doneX == 0 && doneY == 0) {
             gStats.pxRefused++;
             return 0;

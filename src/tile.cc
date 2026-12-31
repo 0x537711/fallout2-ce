@@ -656,6 +656,9 @@ int tileSetCenter(int tile, int flags)
 
     // Only map scrolling asks to glide. Everything else (loads, teleports,
     // elevation changes, Home, dialog centering) snaps.
+    // FORK: in the fork only the gamepad camera passes SMOOTH (gamepad_camera.cc
+    // SCROLL_PX, a view-neutral step); it then drives the residual itself
+    // (tileSmoothScrollSetExternal / tileSmoothScrollShift).
     int screenXBefore = 0;
     int screenYBefore = 0;
     if (smooth) {

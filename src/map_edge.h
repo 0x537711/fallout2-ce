@@ -109,6 +109,10 @@ void mapEdgeRecalc();
 // Used when camera is exactly at one of the scroll border edges.
 int mapEdgeGetTileXAlignment();
 int mapEdgeGetTileYAlignment();
+// FORK: the largest alignment offset of the current window (0 without EDG data), for the
+// gamepad camera's residual bound (gamepad_camera.cc).
+int mapEdgeGetMaxTileXAlignment();
+int mapEdgeGetMaxTileYAlignment();
 
 // For the blocking (flags == 0) scroll path: sets boundary mod values if the given
 // tile's pixel position is exactly on a scrollBorderRect edge.

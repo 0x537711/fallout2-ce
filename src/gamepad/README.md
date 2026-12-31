@@ -186,12 +186,17 @@ alignment jump, less than a step) bounds the segment but is never stepped onto. 
 refuses the normalising step (scroll limiting follows the dude) the whole-step residual stays;
 it is retried on every command while the view rests there, and `px_normalise_refused` counts
 each refused try. A normalise can change the centre tile on a command that returns 0 (the view
-did not move). Returns 1 when the view moved, 0 when nothing moved. The residual stays within
-±32 / ±24 (debug `assert`); the request is clamped to ±4096 px.
+did not move). Returns 1 when the view moved, 0 when nothing moved. The residual is expected
+within a step plus the window's largest EDG alignment offset per axis (±(32 + max x alignment) /
+±(24 + max y alignment), `mapEdgeGetMaxTile*Alignment`; ±32 / ±24 without EDG data). That is not
+an invariant: a refused normalise next to an EDG alignment jump can pass ±24, so a command that
+leaves it past the bound is counted (`px_residual_over`) and logged to debug.log, not asserted.
+The request is clamped to ±4096 px; the pending shift is flushed early past 1024 px.
 `fgp_host_state.map_offset_x/y` = `tileSmoothScrollGetOffset` (the rounded residual: every world
 point is drawn at its grid position plus it). `query_int("camera.scroll_px")` answers 1. Host
 JSON `camera` adds `px_scrolls`, `px_refused`, `px_normalised`, `px_normalise_refused`,
 `px_cross_jumps` (SMOOTH steps that also moved the other axis; each one is logged to debug.log),
+`px_residual_over` (commands that left the residual past the bound above),
 `last_px {dx, dy, done_x, done_y}` (px moved) and `residual {x, y, external}`.
 
 ## Host notices (T2.4)

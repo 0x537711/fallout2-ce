@@ -500,6 +500,11 @@ int mapEdgeGetTileXAlignment() { return currentTileXAlignment; }
 
 int mapEdgeGetTileYAlignment() { return currentTileYAlignment; }
 
+// FORK: see map_edge.h.
+int mapEdgeGetMaxTileXAlignment() { return maxTileXAlignment; }
+
+int mapEdgeGetMaxTileYAlignment() { return maxTileYAlignment; }
+
 bool mapEdgeHasSquareRect(MapElevation elevation)
 {
     const EdgeElevationData& data = edgeData[elevation];

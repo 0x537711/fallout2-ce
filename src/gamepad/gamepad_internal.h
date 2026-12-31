@@ -169,6 +169,7 @@ struct GamepadCameraStats {
     int pxNormalised = 0; // view ended exactly on O: the centre stepped onto it
     int pxNormaliseRefused = 0; // ... and the engine refused that step (per command, retried each one)
     int pxCrossJumps = 0; // a SMOOTH step that also moved the other axis (EDG alignment)
+    int pxResidualOver = 0; // a command left the residual past step + max EDG alignment (logged)
 };
 const GamepadCameraStats& gamepadCameraStats();
 // FGP_CMD_SCROLL_MAP, FGP_CMD_SCROLL_PX and FGP_CMD_CENTER_ON.
