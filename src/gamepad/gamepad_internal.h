@@ -166,6 +166,8 @@ struct GamepadCameraStats {
     int pxLastDy = 0;
     int pxLastDoneX = 0; // px actually moved by the last SCROLL_PX
     int pxLastDoneY = 0;
+    int pxNormalised = 0; // view ended exactly on O: the centre stepped onto it
+    int pxNormaliseRefused = 0; // ... and the engine refused that step (residual left a whole step)
 };
 const GamepadCameraStats& gamepadCameraStats();
 // FGP_CMD_SCROLL_MAP, FGP_CMD_SCROLL_PX and FGP_CMD_CENTER_ON.

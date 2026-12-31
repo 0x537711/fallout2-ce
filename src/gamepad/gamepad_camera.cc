@@ -87,6 +87,61 @@ namespace {
         *uy = -ry + gPxPendY;
     }
 
+    // One view-neutral SMOOTH step of the centre along one axis (s = +-1), with the O bookkeeping.
+    // *jump: how far the step moved the view's u on that axis (minus the step, give or take EDG
+    // alignment). Returns false when the engine refused it (nothing changed).
+    bool pxStep(bool horizontal, int s, int* jump)
+    {
+        PxAxis& ax = horizontal ? gPxX : gPxY;
+        PxAxis& other = horizontal ? gPxY : gPxX;
+        int before[2];
+        pxViewU(&before[0], &before[1]);
+        if (!scrollStep(horizontal ? s : 0, horizontal ? 0 : s, TILE_SET_CENTER_FLAG_SMOOTH)) {
+            return false;
+        }
+        int after[2];
+        pxViewU(&after[0], &after[1]);
+        // In the new centre's frame the old centre lies where the view was (u = 0 there before)
+        // shifted by the jump; the jump on the other axis moves its O the same way.
+        *jump = horizontal ? after[0] - before[0] : after[1] - before[1];
+        const int otherJump = horizontal ? after[1] - before[1] : after[0] - before[0];
+        ax.otherValid = true;
+        ax.otherU = *jump;
+        if (other.otherValid) {
+            other.otherU += otherJump;
+        } else if (otherJump != 0) {
+            // The old centre is the only accepted position the other axis knows besides G.
+            other.otherValid = true;
+            other.otherU = otherJump;
+        }
+        gPxCentre = gCenterTile;
+        return true;
+    }
+
+    // A view that ends exactly on O sits on a grid position with the centre still on G (residual
+    // a whole step). Step the centre onto O, view-neutral, so the centre matches the view and the
+    // residual on that axis is 0 (the library's settle and the next vanilla scroll both assume
+    // that). Refused (scroll limiting moves with the dude): left as is and counted. Returns true
+    // when it stepped.
+    bool pxNormalise(bool horizontal)
+    {
+        PxAxis& ax = horizontal ? gPxX : gPxY;
+        int ux;
+        int uy;
+        pxViewU(&ux, &uy);
+        const int u = horizontal ? ux : uy;
+        if (!ax.otherValid || ax.otherU == 0 || u != ax.otherU) {
+            return false;
+        }
+        int jump;
+        if (!pxStep(horizontal, ax.otherU > 0 ? 1 : -1, &jump)) {
+            gStats.pxNormaliseRefused++;
+            return false;
+        }
+        gStats.pxNormalised++;
+        return true;
+    }
+
     // Moves the view by up to d px along one axis (x if horizontal). Returns the px placed.
     int pxMoveAxis(bool horizontal, int d)
     {
@@ -94,7 +149,6 @@ namespace {
         int left = abs(d);
         int placed = 0;
         PxAxis& ax = horizontal ? gPxX : gPxY;
-        PxAxis& other = horizontal ? gPxY : gPxX;
         int& pend = horizontal ? gPxPendX : gPxPendY;
         while (left > 0) {
             int ux;
@@ -121,27 +175,10 @@ namespace {
             if (abs(gPxPendX) > 1024 || abs(gPxPendY) > 1024) {
                 pxFlush();
             }
-            int before[2];
-            pxViewU(&before[0], &before[1]);
-            if (!scrollStep(horizontal ? s : 0, horizontal ? 0 : s, TILE_SET_CENTER_FLAG_SMOOTH)) {
+            int jump;
+            if (!pxStep(horizontal, s, &jump)) {
                 break; // refused: the view stays on the end it reached
             }
-            int after[2];
-            pxViewU(&after[0], &after[1]);
-            // In the new centre's frame the old centre lies where the view was (u = 0 there
-            // before) shifted by the jump; the jump on the other axis moves its O the same way.
-            const int jump = horizontal ? after[0] - before[0] : after[1] - before[1];
-            const int otherJump = horizontal ? after[1] - before[1] : after[0] - before[0];
-            ax.otherValid = true;
-            ax.otherU = jump;
-            if (other.otherValid) {
-                other.otherU += otherJump;
-            } else if (otherJump != 0) {
-                // The old centre is the only accepted position the other axis knows besides G.
-                other.otherValid = true;
-                other.otherU = otherJump;
-            }
-            gPxCentre = gCenterTile;
             if (jump * s >= 0) {
                 break; // the step did not put the view behind the new centre: never loop
             }
@@ -169,6 +206,12 @@ namespace {
         // Each axis on its own: a refused axis never blocks the other (slides along an edge).
         const int doneX = dx != 0 ? pxMoveAxis(true, dx) : 0;
         const int doneY = dy != 0 ? pxMoveAxis(false, dy) : 0;
+        // A view resting exactly on O gets the centre stepped onto it. A y step can jump x (EDG
+        // alignment), so x is looked at again after one.
+        pxNormalise(true);
+        if (pxNormalise(false)) {
+            pxNormalise(true);
+        }
         gStats.pxScrolls++;
         gStats.pxLastDx = dx;
         gStats.pxLastDy = dy;
